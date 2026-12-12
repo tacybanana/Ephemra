@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "verify:stage1": "node --no-warnings scripts/verify-stage1.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

@@ -111,6 +111,30 @@ for (const file of PRESET_FILES) {
   console.log('PASS Preset 3 (Nominal Safe Pass)');
 }
 
+// 4. Regression check: decaying high-drag secondary TLE is isolated in skippedSecondaries without aborting catalog screening
+{
+  const preset1 = results['preset-1-critical-conjunction'].preset;
+  const decayingDebris = {
+    noradId: '99999',
+    name: 'DECAYING-HIGH-DRAG-DEB',
+    line1: '1 99999U 26000A   26166.00000000  .09000000  00000-0  99999-1 0  9999',
+    line2: '2 99999  51.6400 100.0000 0010000  10.0000  20.0000 16.45000000000015',
+    role: 'secondary_debris',
+  };
+  const mixedCatalog = [decayingDebris, ...preset1.catalog];
+  const mixedReport = findConjunctions(preset1.primarySatellite, mixedCatalog, {
+    startUtc: preset1.windowStartIso,
+    windowHours: preset1.windowHours,
+    screeningThresholdKm: preset1.screeningThresholdKm,
+    uncertaintyMode: preset1.uncertaintyMode,
+  });
+  assert.equal(mixedReport.skippedSecondaries.length, 1, 'Expected 1 skipped secondary for decaying TLE');
+  assert.equal(mixedReport.skippedSecondaries[0].noradId, '99999');
+  assert.ok(mixedReport.skippedSecondaries[0].reason.length > 0);
+  assert.ok(mixedReport.events.length >= 1 && mixedReport.events[0].status === 'CRITICAL', 'Valid secondary detection must survive decaying TLE');
+  console.log(`PASS Regression (Decaying TLE isolated: skipped=${mixedReport.skippedSecondaries[0].noradId}, top=${mixedReport.events[0].status})`);
+}
+
 // Print exact summary metrics for each preset
 console.log('\n=== Stage 2 Conjunction Screening Summary ===');
 for (const file of PRESET_FILES) {

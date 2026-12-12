@@ -42,12 +42,19 @@ export interface ConjunctionScreenOptions {
   includeClosestSafePass?: boolean;
 }
 
+export interface SkippedSecondary {
+  noradId: string;
+  name: string;
+  reason: string;
+}
+
 export interface ConjunctionScreenResult {
   primarySatellite: TleObject;
   catalogCount: number;
   windowHours: number;
   startUtcIso: string;
   events: ConjunctionEvent[];
+  skippedSecondaries: SkippedSecondary[];
   computeTimeMs: number;
 }
 
@@ -63,6 +70,14 @@ interface CoarseSample {
   offsetSeconds: number;
   distanceKm: number;
   relativeVelocityKmS: number;
+}
+
+interface FallbackPass {
+  secondary: TleObject;
+  satrec: SatRec;
+  a: number;
+  b: number;
+  coarseDistanceKm: number;
 }
 
 function normDiff3(a: readonly [number, number, number], b: readonly [number, number, number]): number {
@@ -129,8 +144,12 @@ function goldenSectionRefine(
     }
   }
 
+  const evalA = evaluatePair(primarySatrec, secondarySatrec, startMs, aInit);
+  const evalB = evaluatePair(primarySatrec, secondarySatrec, startMs, bInit);
   const mid = evaluatePair(primarySatrec, secondarySatrec, startMs, 0.5 * (a + b));
   let best = mid;
+  if (evalA.distanceKm < best.distanceKm) best = evalA;
+  if (evalB.distanceKm < best.distanceKm) best = evalB;
   if (f1.distanceKm < best.distanceKm) best = f1;
   if (f2.distanceKm < best.distanceKm) best = f2;
   return best;
@@ -209,124 +228,142 @@ export function findConjunctions(
   );
 
   const events: ConjunctionEvent[] = [];
-  let globalBestFallback: {
-    secondary: TleObject;
-    satrec: SatRec;
-    a: number;
-    b: number;
-    coarseDistanceKm: number;
-  } | null = null;
+  const skippedSecondaries: SkippedSecondary[] = [];
+  let globalBestFallback: FallbackPass | null = null;
 
   for (const secondary of catalog) {
     if (secondary === primary) continue;
 
-    const secondarySatrec = initSatrec(secondary);
-    const coarse: CoarseSample[] = new Array(offsets.length);
+    try {
+      const secondarySatrec = initSatrec(secondary);
+      const coarse: CoarseSample[] = new Array(offsets.length);
+      let secondaryBest: FallbackPass | null = null;
 
-    for (let i = 0; i < offsets.length; i++) {
-      const pState = primaryCoarse[i];
-      const sState = propagateEci(secondarySatrec, new Date(startMs + offsets[i] * 1000));
-      const distanceKm = normDiff3(pState.positionKm, sState.positionKm);
-      const relativeVelocityKmS = normDiff3(pState.velocityKmS, sState.velocityKmS);
-      coarse[i] = { offsetSeconds: offsets[i], distanceKm, relativeVelocityKmS };
+      for (let i = 0; i < offsets.length; i++) {
+        const pState = primaryCoarse[i];
+        const sState = propagateEci(secondarySatrec, new Date(startMs + offsets[i] * 1000));
+        const distanceKm = normDiff3(pState.positionKm, sState.positionKm);
+        const relativeVelocityKmS = normDiff3(pState.velocityKmS, sState.velocityKmS);
+        coarse[i] = { offsetSeconds: offsets[i], distanceKm, relativeVelocityKmS };
 
-      if (!globalBestFallback || distanceKm < globalBestFallback.coarseDistanceKm) {
-        const prevIdx = Math.max(0, i - 1);
-        const nextIdx = Math.min(offsets.length - 1, i + 1);
-        globalBestFallback = {
+        if (!secondaryBest || distanceKm < secondaryBest.coarseDistanceKm) {
+          const prevIdx = Math.max(0, i - 1);
+          const nextIdx = Math.min(offsets.length - 1, i + 1);
+          secondaryBest = {
+            secondary,
+            satrec: secondarySatrec,
+            a: offsets[prevIdx],
+            b: offsets[nextIdx],
+            coarseDistanceKm: distanceKm,
+          };
+        }
+      }
+
+      // Collect local-minimum brackets (interior + boundary) whose coarse distance could conceal a pass < coarseFilterKm.
+      const brackets: Array<[number, number]> = [];
+      const n = coarse.length;
+      for (let i = 0; i < n; i++) {
+        const cur = coarse[i];
+        const isLeftBoundaryMin = i === 0 && n > 1 && cur.distanceKm < coarse[1].distanceKm;
+        const isRightBoundaryMin = i === n - 1 && n > 1 && cur.distanceKm < coarse[n - 2].distanceKm;
+        const isInteriorMin =
+          i > 0 &&
+          i < n - 1 &&
+          ((cur.distanceKm <= coarse[i - 1].distanceKm && cur.distanceKm < coarse[i + 1].distanceKm) ||
+            (cur.distanceKm < coarse[i - 1].distanceKm && cur.distanceKm <= coarse[i + 1].distanceKm));
+
+        if (!isLeftBoundaryMin && !isRightBoundaryMin && !isInteriorMin) continue;
+
+        // Include kinematic padding so high-speed crossing conjunctions falling between 60s steps are never missed.
+        const maxCoarseGateKm =
+          coarseFilterKm + KINEMATIC_PADDING_FACTOR * cur.relativeVelocityKmS * coarseStepSeconds;
+        if (cur.distanceKm > maxCoarseGateKm) continue;
+
+        const a = offsets[Math.max(0, i - 1)];
+        const b = offsets[Math.min(n - 1, i + 1)];
+        if (b > a) {
+          const prev = brackets[brackets.length - 1];
+          if (prev && a - prev[1] <= 0 && b - prev[0] <= EVENT_DEDUP_SECONDS) {
+            prev[1] = Math.max(prev[1], b);
+          } else {
+            brackets.push([a, b]);
+          }
+        }
+      }
+
+      // Refine each bracket with golden-section search and deduplicate nearby passes per secondary.
+      const secondaryEvents: ConjunctionEvent[] = [];
+      for (const [a, b] of brackets) {
+        const refined = goldenSectionRefine(
+          primarySatrec,
+          secondarySatrec,
+          startMs,
+          a,
+          b,
+          fineToleranceSeconds,
+        );
+        if (refined.distanceKm > coarseFilterKm) continue;
+
+        const candidate = buildConjunctionEvent(
+          primary,
           secondary,
-          satrec: secondarySatrec,
-          a: offsets[prevIdx],
-          b: offsets[nextIdx],
-          coarseDistanceKm: distanceKm,
-        };
-      }
-    }
+          refined,
+          screeningThresholdKm,
+          uncertaintyMode,
+        );
 
-    // Collect local-minimum brackets (interior + boundary) whose coarse distance could conceal a pass < coarseFilterKm.
-    const brackets: Array<[number, number]> = [];
-    const n = coarse.length;
-    for (let i = 0; i < n; i++) {
-      const cur = coarse[i];
-      const isLeftBoundaryMin = i === 0 && n > 1 && cur.distanceKm < coarse[1].distanceKm;
-      const isRightBoundaryMin = i === n - 1 && n > 1 && cur.distanceKm < coarse[n - 2].distanceKm;
-      const isInteriorMin =
-        i > 0 &&
-        i < n - 1 &&
-        ((cur.distanceKm <= coarse[i - 1].distanceKm && cur.distanceKm < coarse[i + 1].distanceKm) ||
-          (cur.distanceKm < coarse[i - 1].distanceKm && cur.distanceKm <= coarse[i + 1].distanceKm));
-
-      if (!isLeftBoundaryMin && !isRightBoundaryMin && !isInteriorMin) continue;
-
-      // Include kinematic padding so high-speed crossing conjunctions falling between 60s steps are never missed.
-      const maxCoarseGateKm =
-        coarseFilterKm + KINEMATIC_PADDING_FACTOR * cur.relativeVelocityKmS * coarseStepSeconds;
-      if (cur.distanceKm > maxCoarseGateKm) continue;
-
-      const a = offsets[Math.max(0, i - 1)];
-      const b = offsets[Math.min(n - 1, i + 1)];
-      if (b > a) {
-        const prev = brackets[brackets.length - 1];
-        if (prev && a - prev[1] <= 0 && b - prev[0] <= EVENT_DEDUP_SECONDS) {
-          prev[1] = Math.max(prev[1], b);
+        const last = secondaryEvents[secondaryEvents.length - 1];
+        if (last && Math.abs(candidate.tcaOffsetSeconds - last.tcaOffsetSeconds) <= EVENT_DEDUP_SECONDS) {
+          if (candidate.missDistanceKm < last.missDistanceKm) {
+            secondaryEvents[secondaryEvents.length - 1] = candidate;
+          }
         } else {
-          brackets.push([a, b]);
+          secondaryEvents.push(candidate);
         }
       }
-    }
 
-    // Refine each bracket with golden-section search and deduplicate nearby passes per secondary.
-    const secondaryEvents: ConjunctionEvent[] = [];
-    for (const [a, b] of brackets) {
-      const refined = goldenSectionRefine(
-        primarySatrec,
-        secondarySatrec,
-        startMs,
-        a,
-        b,
-        fineToleranceSeconds,
-      );
-      if (refined.distanceKm > coarseFilterKm) continue;
-
-      const candidate = buildConjunctionEvent(
-        primary,
-        secondary,
-        refined,
-        screeningThresholdKm,
-        uncertaintyMode,
-      );
-
-      const last = secondaryEvents[secondaryEvents.length - 1];
-      if (last && Math.abs(candidate.tcaOffsetSeconds - last.tcaOffsetSeconds) <= EVENT_DEDUP_SECONDS) {
-        if (candidate.missDistanceKm < last.missDistanceKm) {
-          secondaryEvents[secondaryEvents.length - 1] = candidate;
-        }
-      } else {
-        secondaryEvents.push(candidate);
+      events.push(...secondaryEvents);
+      if (
+        secondaryBest &&
+        (!globalBestFallback || secondaryBest.coarseDistanceKm < globalBestFallback.coarseDistanceKm)
+      ) {
+        globalBestFallback = secondaryBest;
       }
+    } catch (err) {
+      skippedSecondaries.push({
+        noradId: secondary.noradId,
+        name: secondary.name,
+        reason: err instanceof Error ? err.message : String(err),
+      });
     }
-
-    events.push(...secondaryEvents);
   }
 
   if (events.length === 0 && includeClosestSafePass && globalBestFallback) {
-    const refined = goldenSectionRefine(
-      primarySatrec,
-      globalBestFallback.satrec,
-      startMs,
-      globalBestFallback.a,
-      globalBestFallback.b,
-      fineToleranceSeconds,
-    );
-    events.push(
-      buildConjunctionEvent(
-        primary,
-        globalBestFallback.secondary,
-        refined,
-        screeningThresholdKm,
-        uncertaintyMode,
-      ),
-    );
+    try {
+      const refined = goldenSectionRefine(
+        primarySatrec,
+        globalBestFallback.satrec,
+        startMs,
+        globalBestFallback.a,
+        globalBestFallback.b,
+        fineToleranceSeconds,
+      );
+      events.push(
+        buildConjunctionEvent(
+          primary,
+          globalBestFallback.secondary,
+          refined,
+          screeningThresholdKm,
+          uncertaintyMode,
+        ),
+      );
+    } catch (err) {
+      skippedSecondaries.push({
+        noradId: globalBestFallback.secondary.noradId,
+        name: globalBestFallback.secondary.name,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   events.sort((a, b) => a.missDistanceKm - b.missDistanceKm);
@@ -338,6 +375,7 @@ export function findConjunctions(
     windowHours,
     startUtcIso: startDate.toISOString(),
     events,
+    skippedSecondaries,
     computeTimeMs,
   };
 }

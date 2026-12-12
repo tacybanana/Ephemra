@@ -109,7 +109,7 @@ function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-/** Valid = 3x3 finite, symmetric (1e-9 relative), positive diagonal (km^2). */
+/** Valid = 3x3 finite, symmetric (1e-9 relative), strictly positive-definite (Sylvester's criterion, km^2). */
 export function isValidCovariance3x3(m: unknown): m is CovarianceMatrix3x3 {
   if (!Array.isArray(m) || m.length !== 3) return false;
   if (!m.every((row) => Array.isArray(row) && row.length === 3 && row.every(isFiniteNumber))) return false;
@@ -120,6 +120,16 @@ export function isValidCovariance3x3(m: unknown): m is CovarianceMatrix3x3 {
       if (Math.abs(m[r][c] - m[c][r]) > tol) return false;
     }
   }
+  const [[m00, m01, m02], [m10, m11, m12], [m20, m21, m22]] = m;
+  const eps = 1e-12;
+  if (!(m00 > 0)) return false;
+  const minor2 = m00 * m11 - m01 * m10;
+  if (!(minor2 > eps * m00 * m11)) return false;
+  const det3 =
+    m00 * (m11 * m22 - m12 * m21) -
+    m01 * (m10 * m22 - m12 * m20) +
+    m02 * (m10 * m21 - m11 * m20);
+  if (!(det3 > eps * m00 * m11 * m22)) return false;
   return true;
 }
 
@@ -154,7 +164,7 @@ export function parseCdmJson(rawJson: string): ParsedCdm {
 
   if (cdm.covarianceMatrix3x3 !== undefined) {
     if (!isValidCovariance3x3(cdm.covarianceMatrix3x3)) {
-      throw new Error('CDM: "covarianceMatrix3x3" must be a symmetric 3x3 numeric matrix (km^2) with positive diagonal.');
+      throw new Error('CDM: "covarianceMatrix3x3" must be a symmetric positive-definite 3x3 numeric matrix (km^2).');
     }
     result.covarianceMatrix3x3 = cdm.covarianceMatrix3x3;
   }

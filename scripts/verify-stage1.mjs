@@ -62,6 +62,15 @@ check('3. CDM with covariance => cdm_covariance; without => tle_assumed_ellipsoi
     () => parseCdmJson(JSON.stringify({ ...objects, covarianceMatrix3x3: [[1, 2, 0], [0, 1, 0], [0, 0, 1]] })),
     /symmetric/,
   );
+  // Symmetric indefinite and singular matrices must also be rejected by Sylvester PD check.
+  assert.throws(
+    () => parseCdmJson(JSON.stringify({ ...objects, covarianceMatrix3x3: [[1, 2, 0], [2, 1, 0], [0, 0, 1]] })),
+    /symmetric positive-definite 3x3/,
+  );
+  assert.throws(
+    () => parseCdmJson(JSON.stringify({ ...objects, covarianceMatrix3x3: [[1, 1, 0], [1, 1, 0], [0, 0, 1]] })),
+    /symmetric positive-definite 3x3/,
+  );
   assert.throws(() => parseCdmJson('{not json'), /invalid JSON/);
 });
 

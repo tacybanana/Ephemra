@@ -58,3 +58,18 @@ export interface MissionBriefOutput {
   operationalChecklist: string[];
   uncertaintyCaveat: string; // Must warn about TLE limits when mode = tle_assumed_ellipsoid
 }
+
+export interface PresetScenario {
+  id: string;
+  name: string;
+  shortLabel: string;
+  description: string;
+  windowStartIso: string;
+  windowHours: number;
+  screeningThresholdKm: number;
+  defaultSatelliteMassKg: number;
+  uncertaintyMode: UncertaintyMode;
+  primarySatellite: TleObject;
+  catalog: TleObject[];
+  expectedSummary?: string;
+}

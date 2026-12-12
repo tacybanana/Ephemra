@@ -1,0 +1,28 @@
+{
+  "id": "preset-3-nominal-safe-pass",
+  "name": "Nominal Safe Pass — Zero False Positives",
+  "shortLabel": "Nominal Safe Pass",
+  "description": "3U CubeSat encountering crossing CZ-4C debris at ~16.8 km miss distance, comfortably above the 5.0 km screening threshold.",
+  "windowStartIso": "2026-06-15T00:00:00.000Z",
+  "windowHours": 72,
+  "screeningThresholdKm": 5.0,
+  "defaultSatelliteMassKg": 4.0,
+  "uncertaintyMode": "tle_assumed_ellipsoid",
+  "primarySatellite": {
+    "noradId": "99001",
+    "name": "EPHEMRA-1 (CUBESAT)",
+    "line1": "1 99001U 26042A   26166.00000000  .00001234  00000-0  00000-0 0  9994",
+    "line2": "2 99001  97.5300 112.4000 0004500  45.0000  10.0000 15.11500000012042",
+    "role": "primary"
+  },
+  "catalog": [
+    {
+      "noradId": "99301",
+      "name": "CZ-4C DEB-B",
+      "line1": "1 99301U 18015B   26166.00000000  .00001234  00000-0  00000-0 0  9998",
+      "line2": "2 99301  11.5018 153.0093 0034300 168.7441 230.2043 15.02389171001004",
+      "role": "secondary_debris"
+    }
+  ],
+  "expectedSummary": "SAFE closest approach (~16.80 km miss, ~10.56 km/s relative velocity) at T+18h with zero warnings or critical alerts."
+}

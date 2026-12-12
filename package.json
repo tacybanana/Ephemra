@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "verify:stage1": "node --no-warnings scripts/verify-stage1.mjs",
-    "verify:stage2": "node --no-warnings scripts/verify-stage2.mjs"
+    "verify:stage2": "node --no-warnings scripts/verify-stage2.mjs",
+    "verify:stage3": "node --no-warnings scripts/verify-stage3.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

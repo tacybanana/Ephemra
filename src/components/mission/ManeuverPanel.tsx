@@ -418,7 +418,7 @@ export function ManeuverPanel({
                         {cand.newMissDistanceKm.toFixed(2)} km{' '}
                         <span
                           className={
-                            candMarginKm < 0 || candMarginKm < 0.5
+                            candMarginKm < 0.5
                               ? 'text-[#F59E0B]'
                               : 'text-[#10B981]'
                           }

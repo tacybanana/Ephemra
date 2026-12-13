@@ -377,6 +377,7 @@ export function OrbitalViewport({
         opacity: 0.65,
       }),
     );
+    conjunctionChord.frustumCulled = false;
     conjunctionChord.visible = false;
 
     scene.add(primaryMarker);
@@ -561,6 +562,7 @@ export function OrbitalViewport({
     posAttr.setXYZ(0, ctx.primaryMarker.position.x, ctx.primaryMarker.position.y, ctx.primaryMarker.position.z);
     posAttr.setXYZ(1, ctx.debrisMarker.position.x, ctx.debrisMarker.position.y, ctx.debrisMarker.position.z);
     posAttr.needsUpdate = true;
+    ctx.conjunctionChord.geometry.computeBoundingSphere();
     ctx.conjunctionChord.visible = Math.abs(offsetSeconds) <= 900;
 
     if (orbitScene.maneuver) {
@@ -641,8 +643,9 @@ export function OrbitalViewport({
           </>
         )}
         {isMagnified && (
-          <div className="hidden sm:block pt-1 border-t border-[#1E293B]/90 text-[10px] font-telemetry text-[#F59E0B] leading-snug">
-            25× visual separation &amp; TCA envelope
+          <div className="pt-1 border-t border-[#1E293B]/90 text-[10px] font-telemetry text-[#F59E0B] leading-snug">
+            <span className="sm:hidden">25× visual only</span>
+            <span className="hidden sm:inline">25× visual separation &amp; TCA envelope</span>
           </div>
         )}
       </div>
@@ -685,9 +688,9 @@ export function OrbitalViewport({
             type="button"
             onClick={() => setAmplifyDivergence((v) => !v)}
             title="Toggle visual magnification of post-burn trajectory separation"
-            className="px-2 py-1 rounded-[4px] border border-[#1E293B] bg-[#070B12]/70 text-[11px] font-telemetry text-[#CBD5E1] hover:text-[#F1F5F9] hover:border-[#334155] transition-[background-color,border-color,color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer"
+            className="px-2 py-1 rounded-[4px] border border-[#1E293B] bg-[#070B12]/70 text-[11px] font-telemetry whitespace-nowrap text-[#CBD5E1] hover:text-[#F1F5F9] hover:border-[#334155] transition-[background-color,border-color,color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer"
           >
-            {amplifyDivergence ? '25x Div' : '1x True'}
+            {amplifyDivergence ? '25× Visual' : '1× True ECI'}
           </button>
         )}
 

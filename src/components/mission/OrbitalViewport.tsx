@@ -25,47 +25,61 @@ interface OrbitalViewportProps {
 const EARTH_RADIUS_THREE = R_EARTH_KM / 1000; // 6.378137 units
 const VISUAL_DIV_FACTOR = 25;
 
-function createLatLonGridGeometry(radius: number): THREE.BufferGeometry {
+function createLatLonGridGeometry(radius: number, stepDeg: number, includeEquatorialOnly = false): THREE.BufferGeometry {
   const vertices: number[] = [];
   const segs = 96;
 
-  // Latitude rings every 15 deg
-  for (let lat = -75; lat <= 75; lat += 15) {
-    const phi = THREE.MathUtils.degToRad(lat);
-    const y = radius * Math.sin(phi);
-    const rRing = radius * Math.cos(phi);
+  if (includeEquatorialOnly) {
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI * 2;
       const a1 = ((i + 1) / segs) * Math.PI * 2;
       vertices.push(
-        rRing * Math.cos(a0),
-        y,
-        rRing * Math.sin(a0),
-        rRing * Math.cos(a1),
-        y,
-        rRing * Math.sin(a1),
+        radius * Math.cos(a0),
+        0,
+        radius * Math.sin(a0),
+        radius * Math.cos(a1),
+        0,
+        radius * Math.sin(a1),
       );
     }
-  }
+  } else {
+    for (let lat = -75; lat <= 75; lat += stepDeg) {
+      if (lat === 0) continue;
+      const phi = THREE.MathUtils.degToRad(lat);
+      const y = radius * Math.sin(phi);
+      const rRing = radius * Math.cos(phi);
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        vertices.push(
+          rRing * Math.cos(a0),
+          y,
+          rRing * Math.sin(a0),
+          rRing * Math.cos(a1),
+          y,
+          rRing * Math.sin(a1),
+        );
+      }
+    }
 
-  // Longitude meridians every 15 deg
-  for (let lon = 0; lon < 360; lon += 15) {
-    const theta = THREE.MathUtils.degToRad(lon);
-    const cosT = Math.cos(theta);
-    const sinT = Math.sin(theta);
-    for (let i = 0; i < segs; i++) {
-      const lat0 = -Math.PI / 2 + (i / segs) * Math.PI;
-      const lat1 = -Math.PI / 2 + ((i + 1) / segs) * Math.PI;
-      const r0 = radius * Math.cos(lat0);
-      const r1 = radius * Math.cos(lat1);
-      vertices.push(
-        r0 * cosT,
-        radius * Math.sin(lat0),
-        r0 * sinT,
-        r1 * cosT,
-        radius * Math.sin(lat1),
-        r1 * sinT,
-      );
+    for (let lon = 0; lon < 360; lon += stepDeg) {
+      const theta = THREE.MathUtils.degToRad(lon);
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      for (let i = 0; i < segs; i++) {
+        const lat0 = -Math.PI / 2 + (i / segs) * Math.PI;
+        const lat1 = -Math.PI / 2 + ((i + 1) / segs) * Math.PI;
+        const r0 = radius * Math.cos(lat0);
+        const r1 = radius * Math.cos(lat1);
+        vertices.push(
+          r0 * cosT,
+          radius * Math.sin(lat0),
+          r0 * sinT,
+          r1 * cosT,
+          radius * Math.sin(lat1),
+          r1 * sinT,
+        );
+      }
     }
   }
 
@@ -75,15 +89,14 @@ function createLatLonGridGeometry(radius: number): THREE.BufferGeometry {
 }
 
 function createStarfieldPoints(): THREE.Points {
-  const count = 420;
+  const count = 360;
   const positions = new Float32Array(count * 3);
-  // Deterministic Fibonacci-sphere + pseudo-random radius so scene renders identically every load.
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < count; i++) {
     const y = 1 - (i / (count - 1)) * 2;
     const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
     const theta = goldenAngle * i * 7.13;
-    const dist = 78 + ((i * 37) % 35);
+    const dist = 80 + ((i * 37) % 35);
     positions[i * 3] = Math.cos(theta) * radiusAtY * dist;
     positions[i * 3 + 1] = y * dist;
     positions[i * 3 + 2] = Math.sin(theta) * radiusAtY * dist;
@@ -92,10 +105,10 @@ function createStarfieldPoints(): THREE.Points {
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const material = new THREE.PointsMaterial({
     color: 0x64748b,
-    size: 0.14,
+    size: 0.13,
     sizeAttenuation: true,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.55,
   });
   return new THREE.Points(geometry, material);
 }
@@ -121,8 +134,8 @@ function createAtmosphereRim(radius: number): THREE.Mesh {
       varying vec3 vNormal;
       varying vec3 vViewDir;
       void main() {
-        float fresnel = pow(1.0 - max(0.0, dot(-vNormal, vViewDir)), 3.5);
-        gl_FragColor = vec4(rimColor, fresnel * 0.28);
+        float fresnel = pow(1.0 - max(0.0, dot(-vNormal, vViewDir)), 3.6);
+        gl_FragColor = vec4(rimColor, fresnel * 0.24);
       }
     `,
     side: THREE.BackSide,
@@ -180,6 +193,7 @@ export function OrbitalViewport({
     debrisMarker: THREE.Mesh;
     maneuverMarker: THREE.Mesh;
     tcaRing: THREE.Mesh;
+    conjunctionChord: THREE.Line;
   } | null>(null);
 
   const applyCameraFocus = useCallback(
@@ -262,11 +276,11 @@ export function OrbitalViewport({
     controls.maxDistance = 65;
 
     // Subtle aerospace directional lighting
-    scene.add(new THREE.AmbientLight(0x94a3b8, 0.9));
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.85));
     const sunLight = new THREE.DirectionalLight(0xe2e8f0, 1.25);
     sunLight.position.set(22, 14, 18);
     scene.add(sunLight);
-    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.32);
     fillLight.position.set(-18, -10, -16);
     scene.add(fillLight);
 
@@ -274,30 +288,50 @@ export function OrbitalViewport({
     const stars = createStarfieldPoints();
     scene.add(stars);
 
-    // Earth group (dark matte core + precision lat/lon grid + subtle rim)
+    // Earth group (dark matte core + dual-tier graticule + equatorial plane + subtle rim)
     const earthGroup = new THREE.Group();
     const earthMesh = new THREE.Mesh(
       new THREE.SphereGeometry(EARTH_RADIUS_THREE, 64, 48),
       new THREE.MeshPhongMaterial({
-        color: 0x0c1b30,
-        emissive: 0x040a16,
+        color: 0x0a1628,
+        emissive: 0x030812,
         specular: 0x1e3a5f,
-        shininess: 16,
+        shininess: 14,
       }),
     );
     earthGroup.add(earthMesh);
 
-    const gridLines = new THREE.LineSegments(
-      createLatLonGridGeometry(EARTH_RADIUS_THREE + 0.014),
+    const minorGridLines = new THREE.LineSegments(
+      createLatLonGridGeometry(EARTH_RADIUS_THREE + 0.012, 15),
       new THREE.LineBasicMaterial({
-        color: 0x254b7a,
+        color: 0x1e3a5f,
         transparent: true,
-        opacity: 0.6,
+        opacity: 0.3,
       }),
     );
-    earthGroup.add(gridLines);
+    earthGroup.add(minorGridLines);
 
-    const atmosphere = createAtmosphereRim(EARTH_RADIUS_THREE + 0.22);
+    const majorGridLines = new THREE.LineSegments(
+      createLatLonGridGeometry(EARTH_RADIUS_THREE + 0.016, 45),
+      new THREE.LineBasicMaterial({
+        color: 0x2b5a91,
+        transparent: true,
+        opacity: 0.5,
+      }),
+    );
+    earthGroup.add(majorGridLines);
+
+    const equatorLine = new THREE.LineSegments(
+      createLatLonGridGeometry(EARTH_RADIUS_THREE + 0.02, 15, true),
+      new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.36,
+      }),
+    );
+    earthGroup.add(equatorLine);
+
+    const atmosphere = createAtmosphereRim(EARTH_RADIUS_THREE + 0.2);
     earthGroup.add(atmosphere);
     scene.add(earthGroup);
 
@@ -321,19 +355,34 @@ export function OrbitalViewport({
     maneuverMarker.visible = false;
 
     const tcaRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.14, 0.165, 32),
+      new THREE.RingGeometry(0.145, 0.17, 32),
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.6,
       }),
     );
     primaryMarker.add(tcaRing);
 
+    const chordGeometry = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(),
+    ]);
+    const conjunctionChord = new THREE.Line(
+      chordGeometry,
+      new THREE.LineBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.65,
+      }),
+    );
+    conjunctionChord.visible = false;
+
     scene.add(primaryMarker);
     scene.add(debrisMarker);
     scene.add(maneuverMarker);
+    scene.add(conjunctionChord);
 
     threeRef.current = {
       scene,
@@ -345,6 +394,7 @@ export function OrbitalViewport({
       debrisMarker,
       maneuverMarker,
       tcaRing,
+      conjunctionChord,
     };
 
     const resizeObserver = new ResizeObserver((entries) => {
@@ -402,7 +452,7 @@ export function OrbitalViewport({
         (s) => new THREE.Vector3(...eciKmToThreeCoords(s.positionKm)),
       );
       if (pts.length >= 2) {
-        ctx.orbitGroup.add(buildLine(pts, 0x64748b, 0.3));
+        ctx.orbitGroup.add(buildLine(pts, 0x64748b, 0.28));
       }
     }
 
@@ -411,7 +461,7 @@ export function OrbitalViewport({
       (s) => new THREE.Vector3(...eciKmToThreeCoords(s.positionKm)),
     );
     if (primaryPts.length >= 2) {
-      ctx.orbitGroup.add(buildLine(primaryPts, 0x38bdf8, 0.88));
+      ctx.orbitGroup.add(buildLine(primaryPts, 0x38bdf8, 0.9));
     }
 
     // Primary closest-threat debris orbit (Signal Red)
@@ -419,7 +469,7 @@ export function OrbitalViewport({
       (s) => new THREE.Vector3(...eciKmToThreeCoords(s.positionKm)),
     );
     if (threatPts.length >= 2) {
-      ctx.orbitGroup.add(buildLine(threatPts, 0xef4444, 0.88));
+      ctx.orbitGroup.add(buildLine(threatPts, 0xef4444, 0.9));
     }
 
     // Maneuver trajectory & burn impulse marker
@@ -467,7 +517,7 @@ export function OrbitalViewport({
       new THREE.MeshBasicMaterial({
         color: 0xef4444,
         transparent: true,
-        opacity: 0.14,
+        opacity: 0.12,
         depthWrite: false,
       }),
     );
@@ -480,20 +530,19 @@ export function OrbitalViewport({
         color: 0xef4444,
         wireframe: true,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.38,
       }),
     );
     envelopeWire.position.copy(tcaVec);
     ctx.orbitGroup.add(envelopeWire);
 
-    // Adjust marker sizes cleanly for closeup vs globe view
     const markerScale = cameraMode === 'tca_closeup' ? 0.08 : 1;
     ctx.primaryMarker.scale.setScalar(markerScale);
     ctx.debrisMarker.scale.setScalar(markerScale);
     ctx.maneuverMarker.scale.setScalar(markerScale);
   }, [orbitScene, screeningThresholdKm, cameraMode, amplifyDivergence]);
 
-  // Synchronize real-time satellite markers with scrubber offset
+  // Synchronize real-time satellite markers and conjunction chord with scrubber offset
   useEffect(() => {
     const ctx = threeRef.current;
     if (!ctx || !orbitScene) return;
@@ -506,6 +555,13 @@ export function OrbitalViewport({
 
     const debKm = interpolateEciPositionKm(orbitScene.primaryThreat, targetMs);
     ctx.debrisMarker.position.set(...eciKmToThreeCoords(debKm));
+
+    // Update conjunction separation chord
+    const posAttr = ctx.conjunctionChord.geometry.getAttribute('position') as THREE.BufferAttribute;
+    posAttr.setXYZ(0, ctx.primaryMarker.position.x, ctx.primaryMarker.position.y, ctx.primaryMarker.position.z);
+    posAttr.setXYZ(1, ctx.debrisMarker.position.x, ctx.debrisMarker.position.y, ctx.debrisMarker.position.z);
+    posAttr.needsUpdate = true;
+    ctx.conjunctionChord.visible = Math.abs(offsetSeconds) <= 900;
 
     if (orbitScene.maneuver) {
       const isPass = orbitScene.maneuver.candidate.secondaryCheckStatus === 'PASS';
@@ -545,25 +601,25 @@ export function OrbitalViewport({
 
       {webglError && (
         <div className="absolute inset-0 flex items-center justify-center p-6 bg-[#070B12]/95">
-          <div className="ephemra-panel rounded p-4 max-w-sm text-xs text-[#EF4444]">
+          <div className="ephemra-surface rounded-lg p-4 max-w-sm text-xs text-[#EF4444]">
             3D WebGL initialization failed: {webglError}
           </div>
         </div>
       )}
 
-      {/* Top-Left Telemetry Color Legend */}
-      <div className="absolute top-14 sm:top-3 left-3 ephemra-panel rounded px-2.5 py-2 flex flex-col gap-1.5 pointer-events-none max-w-[260px]">
-        <div className="flex items-center gap-2 text-[11px] text-[#F1F5F9]">
+      {/* HUD 1 of 2: Top-Left Telemetry Color Legend */}
+      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 ephemra-hud rounded-lg px-2 py-1.5 sm:px-2.5 sm:py-2 flex flex-col gap-1 sm:gap-1.5 pointer-events-none max-w-[180px] sm:max-w-[260px]">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-[#F1F5F9]">
           <span className="w-2 h-2 rounded-full bg-[#38BDF8] shrink-0" aria-hidden="true" />
           <span className="truncate">{primaryName}</span>
         </div>
-        <div className="flex items-center gap-2 text-[11px] text-[#CBD5E1]">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-[#CBD5E1]">
           <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-hidden="true" />
-          <span className="truncate">{threatName} · TCA envelope</span>
+          <span className="truncate">{threatName}</span>
         </div>
         {activeCandidate && (
           <>
-            <div className="flex items-center gap-2 text-[11px] text-[#CBD5E1]">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-[#CBD5E1]">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
                   isCandidatePass ? 'bg-[#10B981]' : 'bg-[#F59E0B]'
@@ -571,11 +627,11 @@ export function OrbitalViewport({
                 aria-hidden="true"
               />
               <span className="truncate">
-                {isCandidatePass ? 'Verified maneuver' : 'Previewed maneuver'} (
+                {isCandidatePass ? 'Verified' : 'Preview'} (
                 <span className="font-telemetry">{activeCandidate.deltaVMps.toFixed(2)} m/s</span>)
               </span>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-[#CBD5E1]">
+            <div className="hidden sm:flex items-center gap-2 text-[11px] text-[#CBD5E1]">
               <span
                 className="w-2 h-2 rotate-45 bg-[#F59E0B] shrink-0"
                 aria-hidden="true"
@@ -585,41 +641,41 @@ export function OrbitalViewport({
           </>
         )}
         {isMagnified && (
-          <div className="pt-1 border-t border-[#1E293B] text-[10px] font-telemetry text-[#F59E0B] leading-snug">
-            Post-burn separation &amp; TCA envelope magnified 25× (visual)
+          <div className="hidden sm:block pt-1 border-t border-[#1E293B]/90 text-[10px] font-telemetry text-[#F59E0B] leading-snug">
+            25× visual separation &amp; TCA envelope
           </div>
         )}
       </div>
 
-      {/* Top-Right Camera & Scale Controls */}
-      <div className="absolute top-3 right-3 flex flex-wrap items-center justify-end gap-1.5">
+      {/* HUD 2 of 2: Camera & Scale Controls (bottom-right on mobile so zero overlap with legend, top-right on sm+) */}
+      <div className="absolute bottom-2.5 right-2.5 sm:bottom-auto sm:top-3 sm:right-3 ephemra-hud rounded-lg p-1 flex items-center gap-1">
         <div
-          className="ephemra-panel rounded p-0.5 flex items-center gap-0.5"
+          className="flex items-center gap-0.5"
           role="group"
           aria-label="Camera view mode"
         >
           <button
             type="button"
             onClick={() => setCameraMode('overview')}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-[4px] text-[11px] font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer ${
               cameraMode === 'overview'
-                ? 'bg-[#131C2E] text-[#38BDF8] border border-[#334155]'
+                ? 'bg-[#111A2C] text-[#38BDF8] border border-[#334155]'
                 : 'text-[#CBD5E1] hover:text-[#F1F5F9] border border-transparent'
             }`}
           >
-            <Eye className="w-3 h-3" aria-hidden="true" />
+            <Eye className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
             <span>Orbit</span>
           </button>
           <button
             type="button"
             onClick={() => setCameraMode('tca_closeup')}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-[4px] text-[11px] font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer ${
               cameraMode === 'tca_closeup'
-                ? 'bg-[#131C2E] text-[#EF4444] border border-[#334155]'
+                ? 'bg-[#111A2C] text-[#EF4444] border border-[#334155]'
                 : 'text-[#CBD5E1] hover:text-[#F1F5F9] border border-transparent'
             }`}
           >
-            <Focus className="w-3 h-3" aria-hidden="true" />
+            <Focus className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
             <span>TCA Close-Up</span>
           </button>
         </div>
@@ -629,9 +685,9 @@ export function OrbitalViewport({
             type="button"
             onClick={() => setAmplifyDivergence((v) => !v)}
             title="Toggle visual magnification of post-burn trajectory separation"
-            className="ephemra-panel rounded px-2 py-1 text-[11px] font-telemetry text-[#CBD5E1] hover:text-[#F1F5F9] hover:border-[#334155] transition-colors cursor-pointer"
+            className="px-2 py-1 rounded-[4px] border border-[#1E293B] bg-[#070B12]/70 text-[11px] font-telemetry text-[#CBD5E1] hover:text-[#F1F5F9] hover:border-[#334155] transition-[background-color,border-color,color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer"
           >
-            {amplifyDivergence ? '25x Visual Div' : '1x True ECI'}
+            {amplifyDivergence ? '25x Div' : '1x True'}
           </button>
         )}
 
@@ -639,16 +695,12 @@ export function OrbitalViewport({
           type="button"
           onClick={() => applyCameraFocus(cameraMode, orbitScene)}
           title="Reset camera toward conjunction (R)"
-          className="ephemra-panel rounded px-2 py-1 inline-flex items-center gap-1 text-[11px] text-[#CBD5E1] hover:text-[#F1F5F9] hover:border-[#334155] transition-colors cursor-pointer"
+          aria-label="Reset camera toward conjunction"
+          className="px-2 py-1 rounded-[4px] border border-[#1E293B] bg-[#070B12]/70 inline-flex items-center gap-1 text-[11px] text-[#CBD5E1] hover:text-[#F1F5F9] hover:border-[#334155] transition-[background-color,border-color,color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer"
         >
-          <RotateCcw className="w-3 h-3 text-[#64748B]" aria-hidden="true" />
+          <RotateCcw className="w-3 h-3 text-[#64748B]" strokeWidth={1.75} aria-hidden="true" />
           <span className="font-telemetry">R</span>
         </button>
-      </div>
-
-      {/* Bottom-Left Controls Hint */}
-      <div className="hidden md:flex absolute bottom-3 left-3 px-2 py-1 rounded bg-[#070B12]/75 border border-[#1E293B] text-[10px] font-telemetry text-[#64748B] pointer-events-none">
-        Drag orbit · Scroll zoom · Space play · T jump TCA · R reset
       </div>
     </div>
   );

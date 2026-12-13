@@ -29,21 +29,21 @@ export const PRESET_OPTIONS: readonly PresetOption[] = [
     id: 'preset-1-critical-conjunction',
     path: '/presets/preset-1-critical-conjunction.json',
     title: 'Critical Conjunction',
-    subtitle: 'CubeSat vs Debris',
+    subtitle: 'CubeSat vs debris',
     severity: 'critical',
   },
   {
     id: 'preset-2-crowded-shell',
     path: '/presets/preset-2-crowded-shell.json',
     title: 'Crowded LEO Shell',
-    subtitle: 'Secondary Conflict',
+    subtitle: 'Secondary conflict',
     severity: 'warning',
   },
   {
     id: 'preset-3-nominal-safe-pass',
     path: '/presets/preset-3-nominal-safe-pass.json',
     title: 'Nominal Safe Pass',
-    subtitle: 'No False Positive',
+    subtitle: 'No false positive',
     severity: 'safe',
   },
 ];
@@ -178,32 +178,32 @@ export function CatalogInputPanel({
   return (
     <aside
       aria-label="Catalog and screening inputs"
-      className="w-full lg:w-[290px] shrink-0 bg-[#0B111D] border-b lg:border-b-0 lg:border-r border-[#1E293B] flex flex-col lg:h-full lg:overflow-y-auto"
+      className="w-full lg:w-[276px] xl:w-[288px] shrink-0 bg-[#0B111D] border-b lg:border-b-0 lg:border-r border-[#1E293B] flex flex-col lg:h-full lg:overflow-y-auto overscroll-contain"
     >
       {/* Active Object Summary */}
-      <div className="px-3.5 py-3 border-b border-[#1E293B] flex items-center justify-between gap-2">
+      <div className="px-3.5 py-2.5 border-b border-[#1E293B] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Satellite className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+          <Satellite className="w-4 h-4 text-[#38BDF8] shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <div className="min-w-0">
-            <div className="text-[11px] uppercase tracking-wider text-[#64748B] font-medium">
-              Primary Spacecraft
+            <div className="text-[11px] text-[#64748B] font-medium leading-tight">
+              Primary spacecraft
             </div>
-            <div className="text-xs font-medium text-[#F1F5F9] truncate">{primaryName}</div>
+            <div className="text-xs font-semibold text-[#F1F5F9] truncate">{primaryName}</div>
           </div>
         </div>
-        <span className="font-telemetry text-[11px] px-1.5 py-0.5 rounded bg-[#131C2E] border border-[#1E293B] text-[#CBD5E1] shrink-0">
+        <span className="font-telemetry text-[11px] px-1.5 py-0.5 rounded-[4px] bg-[#111A2C] border border-[#1E293B] text-[#CBD5E1] shrink-0">
           {catalogCount} obj
         </span>
       </div>
 
       {/* 3 One-Click Scenarios */}
-      <section className="p-3.5 border-b border-[#1E293B] flex flex-col gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#CBD5E1]">
-          <Database className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
-          <span>LEO Scenarios</span>
-        </div>
+      <section className="px-3.5 py-3 border-b border-[#1E293B] flex flex-col gap-2">
+        <h2 className="flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
+          <Database className="w-3.5 h-3.5 text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
+          <span>LEO scenarios</span>
+        </h2>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-1.5">
           {PRESET_OPTIONS.map((preset) => {
             const active = activeScenarioId === preset.id;
             const SeverityIcon = preset.severity === 'safe' ? ShieldCheck : AlertTriangle;
@@ -220,16 +220,16 @@ export function CatalogInputPanel({
                 type="button"
                 disabled={isLoading}
                 onClick={() => onSelectPreset(preset.path)}
-                className={`w-full text-left px-2.5 py-2 rounded border transition-colors flex items-start gap-2 cursor-pointer disabled:opacity-60 ${
+                className={`w-full text-left px-2.5 py-1.5 rounded-md border transition-[background-color,border-color,color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
                   active
-                    ? 'bg-[#131C2E] border-[#38BDF8]/70 text-[#F1F5F9]'
-                    : 'bg-[#070B12] border-[#1E293B] hover:border-[#334155] hover:bg-[#131C2E]/60 text-[#CBD5E1]'
+                    ? 'bg-[#111A2C] border-[#38BDF8]/70 text-[#F1F5F9]'
+                    : 'bg-[#070B12] border-[#1E293B] hover:border-[#334155] hover:bg-[#111A2C]/60 text-[#CBD5E1]'
                 }`}
               >
-                <SeverityIcon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} aria-hidden="true" />
+                <SeverityIcon className={`w-3.5 h-3.5 shrink-0 ${iconColor}`} strokeWidth={1.75} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium leading-tight">{preset.title}</div>
-                  <div className="text-[11px] text-[#64748B] mt-0.5">{preset.subtitle}</div>
+                  <div className="text-xs font-medium leading-tight truncate">{preset.title}</div>
+                  <div className="text-[11px] text-[#64748B] leading-tight truncate">{preset.subtitle}</div>
                 </div>
               </button>
             );
@@ -238,15 +238,15 @@ export function CatalogInputPanel({
       </section>
 
       {/* Screening Parameters */}
-      <section className="p-3.5 border-b border-[#1E293B] flex flex-col gap-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#CBD5E1]">
-          <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
-          <span>Screening Parameters</span>
-        </div>
+      <section className="px-3.5 py-3 border-b border-[#1E293B] flex flex-col gap-2.5">
+        <h2 className="flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
+          <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
+          <span>Screening parameters</span>
+        </h2>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#CBD5E1]">Threshold (km)</span>
+            <span className="text-[11px] text-[#94A3B8]">Threshold (km)</span>
             <input
               type="number"
               min={0.5}
@@ -258,12 +258,12 @@ export function CatalogInputPanel({
                 if (Number.isFinite(v) && v > 0) onThresholdChange(clampThresholdKm(v));
               }}
               onBlur={() => onThresholdChange(clampThresholdKm(screeningThresholdKm))}
-              className="font-telemetry text-xs px-2 py-1.5 rounded bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] w-full"
+              className="font-telemetry text-base lg:text-xs px-2 py-1.5 rounded-md bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] w-full transition-[border-color] duration-150 ease-out"
             />
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#CBD5E1]">Mass (kg)</span>
+            <span className="text-[11px] text-[#94A3B8]">Mass (kg)</span>
             <input
               type="number"
               min={0.5}
@@ -275,7 +275,7 @@ export function CatalogInputPanel({
                 if (Number.isFinite(v) && v > 0) onMassChange(clampMassKg(v));
               }}
               onBlur={() => onMassChange(clampMassKg(satelliteMassKg))}
-              className="font-telemetry text-xs px-2 py-1.5 rounded bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] w-full"
+              className="font-telemetry text-base lg:text-xs px-2 py-1.5 rounded-md bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] w-full transition-[border-color] duration-150 ease-out"
             />
           </label>
         </div>
@@ -288,78 +288,78 @@ export function CatalogInputPanel({
             onMassChange(clampMassKg(satelliteMassKg));
             onRerunScreening();
           }}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-[#38BDF8] hover:bg-[#38BDF8]/90 text-[#070B12] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#38BDF8] hover:bg-[#38BDF8]/90 text-[#070B12] text-xs font-semibold transition-[background-color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer disabled:opacity-50"
         >
           {isLoading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} aria-hidden="true" />
           ) : (
-            <Play className="w-3.5 h-3.5" aria-hidden="true" />
+            <Play className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
           )}
-          <span>Re-run Screening</span>
+          <span>Re-run screening</span>
         </button>
       </section>
 
       {/* Custom TLE Input (Plus/Minus Disclosure) */}
-      <section className="p-3.5 flex flex-col gap-2.5">
+      <section className="px-3.5 py-3 flex flex-col gap-2">
         <button
           type="button"
           aria-expanded={customExpanded}
           onClick={() => setCustomExpanded((prev) => !prev)}
-          className="w-full flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-[#CBD5E1] hover:text-[#F1F5F9] transition-colors cursor-pointer"
+          className="w-full flex items-center justify-between gap-2 py-0.5 text-xs font-semibold text-[#CBD5E1] hover:text-[#F1F5F9] transition-[color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.98] cursor-pointer"
         >
           <span className="inline-flex items-center gap-1.5">
-            <Globe className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
-            <span>Custom TLE Catalog</span>
+            <Globe className="w-3.5 h-3.5 text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
+            <span>Custom TLE catalog</span>
           </span>
           {customExpanded ? (
-            <Minus className="w-3.5 h-3.5 text-[#64748B]" aria-hidden="true" />
+            <Minus className="w-3.5 h-3.5 text-[#64748B]" strokeWidth={1.75} aria-hidden="true" />
           ) : (
-            <Plus className="w-3.5 h-3.5 text-[#64748B]" aria-hidden="true" />
+            <Plus className="w-3.5 h-3.5 text-[#64748B]" strokeWidth={1.75} aria-hidden="true" />
           )}
         </button>
 
         {customExpanded && (
-          <div className="flex flex-col gap-2.5 pt-1">
+          <div className="flex flex-col gap-2 pt-1">
             <button
               type="button"
               disabled={fetchingCelesTrak}
               onClick={handleFetchCelesTrak}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded border border-[#334155] bg-[#131C2E] hover:bg-[#1E293B] text-xs font-medium text-[#F1F5F9] transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#334155] bg-[#111A2C] hover:bg-[#19243A] text-xs font-medium text-[#F1F5F9] transition-[background-color,border-color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer disabled:opacity-60"
             >
               {fetchingCelesTrak ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#38BDF8]" aria-hidden="true" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
               ) : (
-                <Globe className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <Globe className="w-3.5 h-3.5 text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
               )}
               <span>Fetch Live CelesTrak Sample</span>
             </button>
 
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-[#CBD5E1]">Primary TLE (2 or 3 lines)</span>
+              <span className="text-[11px] text-[#94A3B8]">Primary TLE (2 or 3 lines)</span>
               <textarea
                 rows={3}
                 value={primaryTleText}
                 onChange={(e) => setPrimaryTleText(e.target.value)}
                 placeholder={'EPHEMRA-1\n1 99001U ...\n2 99001 ...'}
-                className="font-telemetry text-[10px] leading-snug p-2 rounded bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] resize-y"
+                className="font-telemetry text-base lg:text-[11px] leading-snug p-2 rounded-md bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] resize-y"
               />
             </label>
 
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-[#CBD5E1]">Secondary TLE Catalog</span>
+              <span className="text-[11px] text-[#94A3B8]">Secondary TLE catalog</span>
               <textarea
-                rows={5}
+                rows={4}
                 value={catalogTleText}
                 onChange={(e) => setCatalogTleText(e.target.value)}
                 placeholder={'DEBRIS-A\n1 99101U ...\n2 99101 ...'}
-                className="font-telemetry text-[10px] leading-snug p-2 rounded bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] resize-y"
+                className="font-telemetry text-base lg:text-[11px] leading-snug p-2 rounded-md bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] resize-y"
               />
             </label>
 
             {customError && (
               <div
                 role="alert"
-                className="p-2 rounded bg-[#EF4444]/10 border border-[#EF4444]/40 text-[11px] text-[#EF4444] leading-snug"
+                className="p-2 rounded-md bg-[#EF4444]/10 border border-[#EF4444]/40 text-[11px] text-[#EF4444] leading-snug"
               >
                 {customError}
               </div>
@@ -369,10 +369,10 @@ export function CatalogInputPanel({
               type="button"
               disabled={!primaryTleText.trim() || !catalogTleText.trim()}
               onClick={handleSubmitCustom}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-[#131C2E] hover:bg-[#1E293B] border border-[#38BDF8]/60 text-xs font-medium text-[#38BDF8] transition-colors cursor-pointer disabled:opacity-40"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#111A2C] hover:bg-[#19243A] border border-[#38BDF8]/60 text-xs font-medium text-[#38BDF8] transition-[background-color,border-color,transform] duration-150 ease-out motion-safe:enabled:active:scale-[0.96] cursor-pointer disabled:opacity-40"
             >
-              <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Screen Custom TLEs</span>
+              <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>Screen custom TLEs</span>
             </button>
           </div>
         )}

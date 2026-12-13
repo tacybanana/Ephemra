@@ -251,7 +251,7 @@ export default function MissionControlPage() {
   const topEvent = report?.events[0] ?? null;
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full bg-[#070B12] text-[#F1F5F9] flex flex-col">
+    <div className="min-h-dvh lg:h-dvh lg:overflow-hidden w-full bg-[#070B12] text-[#F1F5F9] flex flex-col">
       <TopNav
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -278,7 +278,7 @@ export default function MissionControlPage() {
 
           <section
             aria-label="3D Orbital Viewport and Time Scrubber"
-            className="flex-1 min-w-0 flex flex-col h-[500px] sm:h-[580px] lg:h-full bg-[#070B12]"
+            className="flex-1 min-w-0 flex flex-col h-[410px] sm:h-[490px] lg:h-full bg-[#070B12]"
           >
             <div className="relative flex-1 min-h-0">
               <OrbitalViewport
@@ -291,9 +291,9 @@ export default function MissionControlPage() {
               />
 
               {isLoading && (
-                <div className="absolute inset-0 bg-[#070B12]/70 flex items-center justify-center pointer-events-none">
-                  <div className="ephemra-panel rounded px-3.5 py-2 flex items-center gap-2 text-xs text-[#CBD5E1]">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#38BDF8]" aria-hidden="true" />
+                <div className="absolute inset-0 bg-[#070B12]/75 flex items-center justify-center pointer-events-none">
+                  <div className="ephemra-surface rounded-md px-3.5 py-2 flex items-center gap-2 text-xs text-[#CBD5E1]">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
                     <span>Propagating SGP4 &amp; RK4 J2 orbits...</span>
                   </div>
                 </div>
@@ -302,14 +302,14 @@ export default function MissionControlPage() {
               {loadError && (
                 <div
                   role="alert"
-                  className="absolute bottom-4 right-4 ephemra-panel rounded px-3 py-2 border-[#EF4444]/60 text-xs text-[#EF4444]"
+                  className="absolute bottom-3 left-3 ephemra-surface rounded-md px-3 py-2 border-[#EF4444]/60 text-xs text-[#EF4444]"
                 >
                   {loadError}
                 </div>
               )}
             </div>
 
-            <div className="shrink-0 p-2.5 bg-[#070B12] border-t border-[#1E293B]">
+            <div className="shrink-0">
               <TimeScrubberDock
                 offsetSeconds={offsetSeconds}
                 onOffsetChange={(next) => {

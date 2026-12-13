@@ -3,9 +3,9 @@
 :root {
   /* Deep Space Matte Surfaces */
   --bg-space: #070b12;
-  --bg-console: rgba(11, 17, 29, 0.92);
+  --bg-console: rgba(11, 17, 29, 0.84);
   --bg-console-solid: #0b111d;
-  --bg-elevated: #131c2e;
+  --bg-elevated: #111a2c;
   --border-crisp: #1e293b;
   --border-strong: #334155;
 
@@ -17,11 +17,11 @@
   /* Functional Orbital Telemetry Tokens */
   --orbit-primary: #38bdf8;
   --orbit-debris: #ef4444;
-  --orbit-debris-soft: rgba(239, 68, 68, 0.16);
+  --orbit-debris-soft: rgba(239, 68, 68, 0.14);
   --orbit-safe: #10b981;
-  --orbit-safe-soft: rgba(16, 185, 129, 0.16);
+  --orbit-safe-soft: rgba(16, 185, 129, 0.14);
   --thrust-amber: #f59e0b;
-  --thrust-amber-soft: rgba(245, 158, 11, 0.16);
+  --thrust-amber-soft: rgba(245, 158, 11, 0.14);
 
   /* Focus Ring */
   --focus-ring: #38bdf8;
@@ -39,7 +39,27 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans, "Inter", ui-sans-serif, system-ui, sans-serif);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Suppress native disclosure triangles globally */
+details > summary {
+  list-style: none;
+}
+
+details > summary::marker,
+details > summary::-webkit-details-marker {
+  display: none;
+  content: "";
 }
 
 /* Orbital Telemetry Monospace */
@@ -48,12 +68,27 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Crisp Aerospace Console Panel */
-.ephemra-panel {
-  background-color: var(--bg-console);
-  backdrop-filter: blur(8px);
+/* Calm Matte Console Surface (sidebars, tables, grounded panels) */
+.ephemra-surface {
+  background-color: var(--bg-console-solid);
   border: 1px solid var(--border-crisp);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Floating HUD Surface (strictly reserved for 3D canvas overlays) */
+.ephemra-hud {
+  background-color: var(--bg-console);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(51, 65, 85, 0.72);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ephemra-hud {
+    background-color: var(--bg-console-solid);
+    backdrop-filter: none;
+  }
 }
 
 /* Precision Time Scrubber */
@@ -65,6 +100,7 @@ input[type="range"].tca-slider {
   background: var(--border-strong);
   border-radius: 2px;
   outline: none;
+  cursor: pointer;
 }
 
 input[type="range"].tca-slider::-webkit-slider-thumb {
@@ -72,10 +108,34 @@ input[type="range"].tca-slider::-webkit-slider-thumb {
   appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 2px;
+  border-radius: 3px;
   background: var(--orbit-primary);
   border: 1.5px solid var(--text-primary);
   cursor: pointer;
+  transition: transform 150ms ease-out;
+}
+
+input[type="range"].tca-slider:active::-webkit-slider-thumb {
+  transform: scale(0.96);
+}
+
+input[type="range"].tca-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--orbit-primary);
+  border: 1.5px solid var(--text-primary);
+  cursor: pointer;
+}
+
+/* Hide scrollbars cleanly where horizontal nav scrolls if ever needed */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 :focus-visible {

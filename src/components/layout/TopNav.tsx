@@ -70,9 +70,9 @@ export function TopNav({ activeTab, onSelectTab, uncertaintyMode }: TopNavProps)
         </nav>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         <div
-          className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-medium ${
+          className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded border text-[11px] font-medium whitespace-nowrap ${
             isCdm
               ? 'bg-[#10B981]/10 border-[#10B981]/40 text-[#10B981]'
               : 'bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#F59E0B]'
@@ -84,7 +84,10 @@ export function TopNav({ activeTab, onSelectTab, uncertaintyMode }: TopNavProps)
           }
         >
           <Activity className="w-3 h-3 shrink-0" aria-hidden="true" />
-          <span>{isCdm ? 'CDM Covariance' : 'TLE Screening · Assumed Ellipsoid'}</span>
+          <span className="sm:hidden">{isCdm ? 'CDM' : 'TLE'}</span>
+          <span className="hidden sm:inline">
+            {isCdm ? 'CDM Covariance' : 'TLE Screening · Assumed Ellipsoid'}
+          </span>
         </div>
 
         <a

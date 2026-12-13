@@ -83,6 +83,15 @@ export function ManeuverPanel({
     (c) => c.secondaryCheckStatus === 'FAIL_SECONDARY_CONJUNCTION',
   ).length;
 
+  const isTleMode = topEvent.uncertaintyMode === 'tle_assumed_ellipsoid';
+  const clearanceMarginKm = activeCandidate
+    ? activeCandidate.newMissDistanceKm - topEvent.screeningThresholdKm
+    : topEvent.missDistanceKm - topEvent.screeningThresholdKm;
+  const isTightMargin =
+    clearanceMarginKm >= 0 &&
+    clearanceMarginKm < 0.5 &&
+    (activeCandidate ? activeCandidate.secondaryCheckStatus === 'PASS' : topEvent.status === 'SAFE');
+
   const preStatusLabel =
     topEvent.status === 'CRITICAL'
       ? 'CRITICAL CONJUNCTION'
@@ -101,7 +110,9 @@ export function ManeuverPanel({
     topEvent.status === 'SAFE'
       ? 'NO MANEUVER REQUIRED'
       : recommended
-        ? 'MANEUVER VERIFIED (SAFE)'
+        ? isTleMode
+          ? 'PASSES SECONDARY CHECK (TLE · No Covariance)'
+          : 'MANEUVER VERIFIED (SAFE)'
         : 'NO SAFE CANDIDATE';
 
   const postStatusClasses =
@@ -190,6 +201,15 @@ export function ManeuverPanel({
           <div className="text-xs text-[#F1F5F9] font-medium truncate">
             Threat: {topEvent.secondaryName}
           </div>
+
+          {isTleMode && (
+            <div className="flex items-start gap-1.5 text-[11px] text-[#F59E0B] leading-snug pt-1 border-t border-[#1E293B]">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+              <span>
+                Assumed-ellipsoid TLE screening only — no covariance matrix / flight-grade Pc.
+              </span>
+            </div>
+          )}
         </div>
       </section>
 
@@ -275,6 +295,32 @@ export function ManeuverPanel({
           )}
         </div>
 
+        <div className="p-2 rounded bg-[#070B12] border border-[#1E293B] flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+          <span className="text-[#64748B]">Clearance Margin</span>
+          <div className="flex items-center gap-1.5 font-telemetry">
+            <span
+              className={
+                clearanceMarginKm < 0
+                  ? 'text-[#EF4444] font-semibold'
+                  : clearanceMarginKm < 0.5
+                    ? 'text-[#F59E0B] font-semibold'
+                    : 'text-[#10B981] font-semibold'
+              }
+            >
+              {clearanceMarginKm >= 0 ? '+' : ''}
+              {clearanceMarginKm.toFixed(3)} km
+            </span>
+            {isTightMargin && (
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[#F59E0B]"
+                title="Typical public TLE positional uncertainty is ~1 km"
+              >
+                Tight (&lt;0.5 km TLE noise)
+              </span>
+            )}
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-2 text-[11px] font-telemetry">
           <div className="px-2 py-1.5 rounded bg-[#070B12] border border-[#1E293B] flex items-center justify-between">
             <span className="text-[#64748B]">Compute</span>
@@ -316,6 +362,9 @@ export function ManeuverPanel({
                   cand.secondaryCheckStatus === 'FAIL_SECONDARY_CONJUNCTION';
                 const isBelowThreshold =
                   cand.newMissDistanceKm <= topEvent.screeningThresholdKm;
+                const candMarginKm = cand.newMissDistanceKm - topEvent.screeningThresholdKm;
+                const isCandTightMargin =
+                  !isFailSecondary && !isBelowThreshold && candMarginKm < 0.5;
 
                 return (
                   <button
@@ -344,6 +393,14 @@ export function ManeuverPanel({
                             Optimal
                           </span>
                         )}
+                        {isCandTightMargin && (
+                          <span
+                            className="font-telemetry text-[9px] px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[#F59E0B]"
+                            title="Clearance margin under 0.5 km (typical TLE uncertainty ~1 km)"
+                          >
+                            &lt;0.5 km margin
+                          </span>
+                        )}
                         <span
                           className={`font-telemetry text-[10px] font-semibold ${
                             isFailSecondary
@@ -353,14 +410,32 @@ export function ManeuverPanel({
                                 : 'text-[#10B981]'
                           }`}
                         >
-                          {isFailSecondary ? 'FAIL SEC' : 'PASS'}
+                          {isFailSecondary
+                            ? 'FAIL SEC'
+                            : isBelowThreshold
+                              ? 'PASS (below envelope)'
+                              : 'PASS'}
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 font-telemetry text-[11px] text-[#CBD5E1]">
                       <span>{cand.deltaVMps.toFixed(2)} m/s</span>
-                      <span>{cand.newMissDistanceKm.toFixed(2)} km</span>
+                      <span>
+                        {cand.newMissDistanceKm.toFixed(2)} km{' '}
+                        <span
+                          className={
+                            candMarginKm < 0
+                              ? 'text-[#F59E0B]'
+                              : candMarginKm < 0.5
+                                ? 'text-[#F59E0B]'
+                                : 'text-[#10B981]'
+                          }
+                        >
+                          ({candMarginKm >= 0 ? '+' : ''}
+                          {candMarginKm.toFixed(3)} km)
+                        </span>
+                      </span>
                       <span className="text-[#64748B]">
                         {cand.estimatedFuelCostGrams.toFixed(2)} g
                       </span>

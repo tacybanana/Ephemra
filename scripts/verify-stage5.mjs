@@ -35,6 +35,7 @@ registerHooks({
 
 const { analyzeConjunctionScenario } = await import('../src/lib/astro/maneuverOptimizer.ts');
 const ai = await import('../src/lib/ai/missionPrompt.ts');
+const { clearCelesTrakCache } = await import('../src/lib/astro/celestrakCache.ts');
 const { POST } = await import('../src/app/api/mission-brief/route.ts');
 const { GET } = await import('../src/app/api/celestrak/route.ts');
 
@@ -50,8 +51,8 @@ function runPreset(filename) {
 }
 
 const briefText = (b) => [b.executiveSummary, b.tradeoffAnalysis, ...b.operationalChecklist].join(' ');
-const postReport = (body) =>
-  POST(new Request('http://local/api/mission-brief', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
+const postReport = (body, headers = {}) =>
+  POST(new Request('http://local/api/mission-brief', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }));
 
 const r1 = runPreset('preset-1-critical-conjunction.json');
 const r2 = runPreset('preset-2-crowded-shell.json');
@@ -154,8 +155,18 @@ const dvP1 = ai.fmtMps(r1.recommendedManeuver.deltaVMps);
   const bad = await postReport({ ...r1, events: [{ ...r1.events[0], missDistanceKm: 'x' }] });
   assert.equal(bad.status, 400);
   assert.ok((await bad.json()).issues);
-  assert.equal((await postReport('x'.repeat(1_000_001))).status, 413);
-  console.log('PASS POST /api/mission-brief: 200 fallback without key, 400 invalid JSON/schema, 413 oversize');
+  assert.equal((await postReport('x'.repeat(256 * 1024 + 1))).status, 413);
+  assert.equal((await postReport('x', { 'content-length': String(256 * 1024 + 1) })).status, 413);
+
+  // Per-IP rate limit (15 req / 60s) on a synthetic test IP
+  for (let i = 0; i < 15; i += 1) {
+    const res = await postReport('{bad', { 'x-forwarded-for': '203.0.113.77' });
+    assert.equal(res.status, 400);
+  }
+  const limited = await postReport('{bad', { 'x-forwarded-for': '203.0.113.77' });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('retry-after')) >= 1);
+  console.log('PASS POST /api/mission-brief: 200 fallback without key, 400 invalid JSON/schema, 413 >256KB, 429 rate limit');
 
   if (liveKey) {
     process.env.GEMINI_API_KEY = liveKey;
@@ -188,37 +199,56 @@ const dvP1 = ai.fmtMps(r1.recommendedManeuver.deltaVMps);
     assert.equal(json.ok, true);
     assert.equal(json.group, 'active');
     assert.equal(json.count, 2);
+    assert.equal(json.cached, false);
     assert.deepEqual(Object.keys(json.objects[0]).sort(), ['line1', 'line2', 'name', 'noradId']);
     assert.match(lastUrl, /GROUP=active&FORMAT=tle$/);
+
+    // Repeat call for same group must hit cache (no second fetch) and honor limit
+    globalThis.fetch = async () => {
+      throw new Error('fetch must not be called on cache hit');
+    };
+    const cachedRes = await call('?limit=-5');
+    const cachedJson = await cachedRes.json();
+    assert.equal(cachedJson.count, 1);
+    assert.equal(cachedJson.cached, true);
+
+    globalThis.fetch = async (url) => {
+      lastUrl = String(url);
+      return new Response(block, { status: 200 });
+    };
     assert.equal((await (await call('?group=stations&limit=999')).json()).count, Math.min(25, preset2.catalog.length + 1));
-    assert.equal((await (await call('?limit=-5')).json()).count, 1);
 
     const notAllowed = await call('?group=../../etc');
     assert.equal(notAllowed.status, 400);
 
+    clearCelesTrakCache();
     globalThis.fetch = async () => new Response('nope', { status: 503 });
     const http = await call('');
     assert.equal(http.status, 502);
     assert.equal((await http.json()).fallbackHint, 'Use built-in local presets or paste custom TLE.');
 
+    clearCelesTrakCache();
     globalThis.fetch = async () => {
       throw new DOMException('timed out', 'TimeoutError');
     };
     assert.equal((await call('')).status, 504);
 
+    clearCelesTrakCache();
     globalThis.fetch = async () => {
       throw new TypeError('fetch failed');
     };
     assert.equal((await call('')).status, 502);
 
+    clearCelesTrakCache();
     globalThis.fetch = async () => new Response('Invalid query: "GROUP=active"', { status: 200 });
     const garbage = await call('');
     assert.equal(garbage.status, 502);
     assert.equal((await garbage.json()).ok, false);
   } finally {
+    clearCelesTrakCache();
     globalThis.fetch = realFetch;
   }
-  console.log('PASS GET /api/celestrak: parse + limit clamp, 400 non-whitelisted group, 502 HTTP/network/garbage, 504 timeout');
+  console.log('PASS GET /api/celestrak: parse + limit clamp + 2h cache, 400 non-whitelisted group, 502 HTTP/network/garbage, 504 timeout');
 }
 
 console.log('\nAll Stage 5 checks passed.');

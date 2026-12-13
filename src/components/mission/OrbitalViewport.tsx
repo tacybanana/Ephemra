@@ -537,6 +537,7 @@ export function OrbitalViewport({
 
   const activeCandidate = orbitScene?.maneuver?.candidate ?? null;
   const isCandidatePass = activeCandidate?.secondaryCheckStatus === 'PASS';
+  const isMagnified = cameraMode === 'overview' && amplifyDivergence;
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#070B12]">
@@ -551,7 +552,7 @@ export function OrbitalViewport({
       )}
 
       {/* Top-Left Telemetry Color Legend */}
-      <div className="absolute top-3 left-3 ephemra-panel rounded px-2.5 py-2 flex flex-col gap-1.5 pointer-events-none max-w-[260px]">
+      <div className="absolute top-14 sm:top-3 left-3 ephemra-panel rounded px-2.5 py-2 flex flex-col gap-1.5 pointer-events-none max-w-[260px]">
         <div className="flex items-center gap-2 text-[11px] text-[#F1F5F9]">
           <span className="w-2 h-2 rounded-full bg-[#38BDF8] shrink-0" aria-hidden="true" />
           <span className="truncate">{primaryName}</span>
@@ -582,6 +583,11 @@ export function OrbitalViewport({
               <span>Burn point ({activeCandidate.leadOrbitsBeforeTca} orb lead)</span>
             </div>
           </>
+        )}
+        {isMagnified && (
+          <div className="pt-1 border-t border-[#1E293B] text-[10px] font-telemetry text-[#F59E0B] leading-snug">
+            Post-burn separation &amp; TCA envelope magnified 25× (visual)
+          </div>
         )}
       </div>
 

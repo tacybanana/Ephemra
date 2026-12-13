@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ArchitectureView } from '@/components/architecture/ArchitectureView';
 import { BenchmarkView } from '@/components/benchmark/BenchmarkView';
@@ -32,6 +32,16 @@ interface ActiveScenarioInput {
 }
 
 const DEFAULT_PRESET_PATH = '/presets/preset-1-critical-conjunction.json';
+const clampThresholdKm = (v: number) => Math.min(50, Math.max(0.5, v));
+const clampMassKg = (v: number) => Math.min(5000, Math.max(0.5, v));
+
+async function fetchPresetJson(presetPath: string): Promise<PresetScenario> {
+  const res = await fetch(presetPath);
+  if (!res.ok) {
+    throw new Error(`Failed to load scenario (${res.status}).`);
+  }
+  return (await res.json()) as PresetScenario;
+}
 
 export default function MissionControlPage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('mission');
@@ -49,17 +59,21 @@ export default function MissionControlPage() {
   const [speed, setSpeed] = useState<PlaybackSpeed>(60);
   const [resetCounter, setResetCounter] = useState<number>(0);
 
+  const requestIdRef = useRef<number>(0);
+
   const executeAnalysis = useCallback(
     (
       input: ActiveScenarioInput,
       thresholdKm: number,
       massKg: number,
     ) => {
+      const safeThreshold = clampThresholdKm(thresholdKm);
+      const safeMass = clampMassKg(massKg);
       const nextReport = analyzeConjunctionScenario(input.primary, input.catalog, {
         startUtc: input.windowStartIso,
         windowHours: input.windowHours,
-        screeningThresholdKm: thresholdKm,
-        satelliteMassKg: massKg,
+        screeningThresholdKm: safeThreshold,
+        satelliteMassKg: safeMass,
         uncertaintyMode: input.uncertaintyMode,
       });
       setScenarioInput(input);
@@ -72,80 +86,71 @@ export default function MissionControlPage() {
     [],
   );
 
-  const loadPreset = useCallback(
-    async (presetPath: string) => {
-      setIsLoading(true);
-      setLoadError(null);
-      try {
-        const res = await fetch(presetPath);
-        if (!res.ok) {
-          throw new Error(`Failed to load scenario (${res.status}).`);
-        }
-        const preset = (await res.json()) as PresetScenario;
-        setScreeningThresholdKm(preset.screeningThresholdKm);
-        setSatelliteMassKg(preset.defaultSatelliteMassKg);
-        executeAnalysis(
-          {
-            id: preset.id,
-            primary: preset.primarySatellite,
-            catalog: preset.catalog,
-            windowStartIso: preset.windowStartIso,
-            windowHours: preset.windowHours,
-            uncertaintyMode: preset.uncertaintyMode,
-          },
-          preset.screeningThresholdKm,
-          preset.defaultSatelliteMassKg,
-        );
-      } catch (err) {
-        setLoadError(err instanceof Error ? err.message : 'Unable to load orbital preset.');
-      } finally {
-        setIsLoading(false);
-      }
+  const applyLoadedPreset = useCallback(
+    (preset: PresetScenario) => {
+      const safeThreshold = clampThresholdKm(preset.screeningThresholdKm);
+      const safeMass = clampMassKg(preset.defaultSatelliteMassKg);
+      setScreeningThresholdKm(safeThreshold);
+      setSatelliteMassKg(safeMass);
+      executeAnalysis(
+        {
+          id: preset.id,
+          primary: preset.primarySatellite,
+          catalog: preset.catalog,
+          windowStartIso: preset.windowStartIso,
+          windowHours: preset.windowHours,
+          uncertaintyMode: preset.uncertaintyMode,
+        },
+        safeThreshold,
+        safeMass,
+      );
     },
     [executeAnalysis],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadInitialPreset() {
+  const loadPreset = useCallback(
+    async (presetPath: string) => {
+      const requestId = ++requestIdRef.current;
+      setIsLoading(true);
+      setLoadError(null);
       try {
-        const res = await fetch(DEFAULT_PRESET_PATH);
-        if (!res.ok) {
-          throw new Error(`Failed to load scenario (${res.status}).`);
-        }
-        const preset = (await res.json()) as PresetScenario;
-        if (cancelled) return;
-        setScreeningThresholdKm(preset.screeningThresholdKm);
-        setSatelliteMassKg(preset.defaultSatelliteMassKg);
-        executeAnalysis(
-          {
-            id: preset.id,
-            primary: preset.primarySatellite,
-            catalog: preset.catalog,
-            windowStartIso: preset.windowStartIso,
-            windowHours: preset.windowHours,
-            uncertaintyMode: preset.uncertaintyMode,
-          },
-          preset.screeningThresholdKm,
-          preset.defaultSatelliteMassKg,
-        );
+        const preset = await fetchPresetJson(presetPath);
+        if (requestId !== requestIdRef.current) return;
+        applyLoadedPreset(preset);
       } catch (err) {
-        if (!cancelled) {
+        if (requestId === requestIdRef.current) {
           setLoadError(err instanceof Error ? err.message : 'Unable to load orbital preset.');
         }
       } finally {
-        if (!cancelled) {
+        if (requestId === requestIdRef.current) {
           setIsLoading(false);
         }
       }
-    }
+    },
+    [applyLoadedPreset],
+  );
 
-    void loadInitialPreset();
+  useEffect(() => {
+    const requestId = ++requestIdRef.current;
+    fetchPresetJson(DEFAULT_PRESET_PATH)
+      .then((preset) => {
+        if (requestId !== requestIdRef.current) return;
+        applyLoadedPreset(preset);
+      })
+      .catch((err) => {
+        if (requestId === requestIdRef.current) {
+          setLoadError(err instanceof Error ? err.message : 'Unable to load orbital preset.');
+        }
+      })
+      .finally(() => {
+        if (requestId === requestIdRef.current) {
+          setIsLoading(false);
+        }
+      });
     return () => {
-      cancelled = true;
+      requestIdRef.current += 1;
     };
-  }, [executeAnalysis]);
+  }, [applyLoadedPreset]);
 
   // Smooth requestAnimationFrame simulation playback
   useEffect(() => {
@@ -173,13 +178,17 @@ export default function MissionControlPage() {
 
   const handleRerunScreening = useCallback(() => {
     if (!scenarioInput) return;
+    requestIdRef.current += 1;
     setLoadError(null);
+    setIsLoading(false);
     executeAnalysis(scenarioInput, screeningThresholdKm, satelliteMassKg);
   }, [scenarioInput, screeningThresholdKm, satelliteMassKg, executeAnalysis]);
 
   const handleRunCustomTle = useCallback(
     (primary: TleObject, catalog: TleObject[]) => {
+      requestIdRef.current += 1;
       setLoadError(null);
+      setIsLoading(false);
       executeAnalysis(
         {
           id: 'custom-tle',
@@ -198,25 +207,13 @@ export default function MissionControlPage() {
 
   const handleLoadBenchmarkScenario = useCallback(
     (scenario: PresetScenario) => {
+      requestIdRef.current += 1;
       setLoadError(null);
       setIsLoading(false);
-      setScreeningThresholdKm(scenario.screeningThresholdKm);
-      setSatelliteMassKg(scenario.defaultSatelliteMassKg);
-      executeAnalysis(
-        {
-          id: scenario.id,
-          primary: scenario.primarySatellite,
-          catalog: scenario.catalog,
-          windowStartIso: scenario.windowStartIso,
-          windowHours: scenario.windowHours,
-          uncertaintyMode: scenario.uncertaintyMode,
-        },
-        scenario.screeningThresholdKm,
-        scenario.defaultSatelliteMassKg,
-      );
+      applyLoadedPreset(scenario);
       setActiveTab('mission');
     },
-    [executeAnalysis],
+    [applyLoadedPreset],
   );
 
   const handleJumpToTca = useCallback(() => {

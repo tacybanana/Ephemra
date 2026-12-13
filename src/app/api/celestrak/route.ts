@@ -1,5 +1,9 @@
-// GET /api/celestrak?group=active&limit=10: thin proxy for public CelesTrak GP TLEs.
+// GET /api/celestrak?group=active&limit=10: cached proxy for public CelesTrak GP TLEs.
 // Whitelisted groups only; every failure returns clean JSON so the UI can fall back to presets.
+import {
+  getCachedCelesTrakGroup,
+  setCachedCelesTrakGroup,
+} from '@/lib/astro/celestrakCache';
 import { parseTleBlock } from '@/lib/astro/tleParser';
 
 const ALLOWED_GROUPS = new Set([
@@ -13,6 +17,7 @@ const ALLOWED_GROUPS = new Set([
 ]);
 const FALLBACK_HINT = 'Use built-in local presets or paste custom TLE.';
 const TIMEOUT_MS = 8000;
+const MAX_LIMIT = 25;
 
 function fail(status: number, error: string) {
   return Response.json({ ok: false, error, fallbackHint: FALLBACK_HINT }, { status });
@@ -28,13 +33,25 @@ export async function GET(request: Request) {
     );
   }
   const requested = Number.parseInt(params.get('limit') ?? '10', 10);
-  const limit = Math.min(25, Math.max(1, Number.isFinite(requested) ? requested : 10));
+  const limit = Math.min(MAX_LIMIT, Math.max(1, Number.isFinite(requested) ? requested : 10));
+
+  const cachedEntry = getCachedCelesTrakGroup(group);
+  if (cachedEntry) {
+    const sliced = cachedEntry.objects.slice(0, limit);
+    return Response.json({
+      ok: true,
+      group,
+      count: sliced.length,
+      objects: sliced,
+      fetchedAtIso: cachedEntry.fetchedAtIso,
+      cached: true,
+    });
+  }
 
   let text: string;
   try {
     const res = await fetch(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(group)}&FORMAT=tle`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      cache: 'no-store',
     });
     if (!res.ok) return fail(502, `CelesTrak responded with HTTP ${res.status}.`);
     text = await res.text();
@@ -46,15 +63,25 @@ export async function GET(request: Request) {
   }
 
   try {
-    // FORMAT=tle is always 3-line (name, L1, L2): keep only the first `limit` blocks.
-    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '').slice(0, limit * 3);
-    const objects = parseTleBlock(lines.join('\n'), 'secondary_debris').map(({ name, line1, line2, noradId }) => ({
+    // FORMAT=tle is always 3-line (name, L1, L2): cache up to MAX_LIMIT blocks per group for 2 hours.
+    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '').slice(0, MAX_LIMIT * 3);
+    const parsedObjects = parseTleBlock(lines.join('\n'), 'secondary_debris').map(({ name, line1, line2, noradId }) => ({
       name,
       line1,
       line2,
       noradId,
     }));
-    return Response.json({ ok: true, group, count: objects.length, objects, fetchedAtIso: new Date().toISOString() });
+    const fetchedAtIso = new Date().toISOString();
+    setCachedCelesTrakGroup(group, parsedObjects, fetchedAtIso);
+    const sliced = parsedObjects.slice(0, limit);
+    return Response.json({
+      ok: true,
+      group,
+      count: sliced.length,
+      objects: sliced,
+      fetchedAtIso,
+      cached: false,
+    });
   } catch (error) {
     return fail(502, `CelesTrak returned unparseable TLE data: ${error instanceof Error ? error.message : 'unknown error'}`);
   }

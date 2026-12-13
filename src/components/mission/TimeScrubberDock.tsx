@@ -56,10 +56,14 @@ export function TimeScrubberDock({
 }: TimeScrubberDockProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.isComposing) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target)) return;
 
       if (event.code === 'Space') {
+        if (event.target instanceof Element && event.target.closest('button, a, [role="button"]')) {
+          return;
+        }
         event.preventDefault();
         onTogglePlay();
       } else if (event.key === 't' || event.key === 'T') {

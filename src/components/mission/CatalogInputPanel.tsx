@@ -64,6 +64,9 @@ interface CatalogInputPanelProps {
 
 type TleObjectSnippet = Pick<TleObject, 'name' | 'line1' | 'line2' | 'noradId'>;
 
+const clampThresholdKm = (v: number) => Math.min(50, Math.max(0.5, v));
+const clampMassKg = (v: number) => Math.min(5000, Math.max(0.5, v));
+
 function formatTleObjects(objects: TleObjectSnippet[]): string {
   return objects.map((o) => `${o.name}\n${o.line1}\n${o.line2}`).join('\n');
 }
@@ -155,6 +158,8 @@ export function CatalogInputPanel({
 
   const handleSubmitCustom = () => {
     setCustomError(null);
+    onThresholdChange(clampThresholdKm(screeningThresholdKm));
+    onMassChange(clampMassKg(satelliteMassKg));
     try {
       const primaryParsed = parseTleBlock(primaryTleText, 'primary');
       if (primaryParsed.length !== 1) {
@@ -250,8 +255,9 @@ export function CatalogInputPanel({
               value={screeningThresholdKm}
               onChange={(e) => {
                 const v = Number(e.target.value);
-                if (Number.isFinite(v) && v > 0) onThresholdChange(v);
+                if (Number.isFinite(v) && v > 0) onThresholdChange(clampThresholdKm(v));
               }}
+              onBlur={() => onThresholdChange(clampThresholdKm(screeningThresholdKm))}
               className="font-telemetry text-xs px-2 py-1.5 rounded bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] w-full"
             />
           </label>
@@ -266,8 +272,9 @@ export function CatalogInputPanel({
               value={satelliteMassKg}
               onChange={(e) => {
                 const v = Number(e.target.value);
-                if (Number.isFinite(v) && v > 0) onMassChange(v);
+                if (Number.isFinite(v) && v > 0) onMassChange(clampMassKg(v));
               }}
+              onBlur={() => onMassChange(clampMassKg(satelliteMassKg))}
               className="font-telemetry text-xs px-2 py-1.5 rounded bg-[#070B12] border border-[#1E293B] focus:border-[#38BDF8] text-[#F1F5F9] w-full"
             />
           </label>
@@ -276,7 +283,11 @@ export function CatalogInputPanel({
         <button
           type="button"
           disabled={isLoading}
-          onClick={onRerunScreening}
+          onClick={() => {
+            onThresholdChange(clampThresholdKm(screeningThresholdKm));
+            onMassChange(clampMassKg(satelliteMassKg));
+            onRerunScreening();
+          }}
           className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-[#38BDF8] hover:bg-[#38BDF8]/90 text-[#070B12] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
         >
           {isLoading ? (

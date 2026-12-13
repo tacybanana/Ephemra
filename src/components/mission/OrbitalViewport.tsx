@@ -189,7 +189,7 @@ export function OrbitalViewport({
 
       if (!sceneData || sceneData.primaryNominal.states.length === 0) {
         ctx.controls.target.set(0, 0, 0);
-        ctx.camera.position.set(12, 8, 12);
+        ctx.camera.position.set(17, 10, 17);
         ctx.controls.update();
         return;
       }
@@ -203,17 +203,19 @@ export function OrbitalViewport({
         ctx.controls.target.copy(tcaVec);
         ctx.camera.position
           .copy(tcaVec)
-          .addScaledVector(radial, 0.2)
-          .addScaledVector(tangentOffset, 0.18);
+          .addScaledVector(radial, 0.28)
+          .addScaledVector(tangentOffset, 0.24);
       } else {
         const radial = tcaVec.clone().normalize();
-        const side = new THREE.Vector3(-radial.z, 0.35, radial.x).normalize();
-        ctx.controls.target.copy(tcaVec).multiplyScalar(0.28);
+        const upRef = Math.abs(radial.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+        const tangent = new THREE.Vector3().crossVectors(upRef, radial).normalize();
+        const bitangent = new THREE.Vector3().crossVectors(radial, tangent).normalize();
+        ctx.controls.target.copy(tcaVec).multiplyScalar(0.15);
         ctx.camera.position
           .copy(radial)
-          .multiplyScalar(14.5)
-          .addScaledVector(side, 5.2)
-          .add(new THREE.Vector3(0, 3.2, 0));
+          .multiplyScalar(25.5)
+          .addScaledVector(tangent, 6.5)
+          .addScaledVector(bitangent, 4.5);
       }
 
       ctx.controls.update();
@@ -260,10 +262,13 @@ export function OrbitalViewport({
     controls.maxDistance = 65;
 
     // Subtle aerospace directional lighting
-    scene.add(new THREE.AmbientLight(0x94a3b8, 0.65));
-    const sunLight = new THREE.DirectionalLight(0xe2e8f0, 1.15);
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.9));
+    const sunLight = new THREE.DirectionalLight(0xe2e8f0, 1.25);
     sunLight.position.set(22, 14, 18);
     scene.add(sunLight);
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+    fillLight.position.set(-18, -10, -16);
+    scene.add(fillLight);
 
     // Starfield
     const stars = createStarfieldPoints();
@@ -274,10 +279,10 @@ export function OrbitalViewport({
     const earthMesh = new THREE.Mesh(
       new THREE.SphereGeometry(EARTH_RADIUS_THREE, 64, 48),
       new THREE.MeshPhongMaterial({
-        color: 0x091322,
-        emissive: 0x030711,
-        specular: 0x162944,
-        shininess: 14,
+        color: 0x0c1b30,
+        emissive: 0x040a16,
+        specular: 0x1e3a5f,
+        shininess: 16,
       }),
     );
     earthGroup.add(earthMesh);
@@ -285,9 +290,9 @@ export function OrbitalViewport({
     const gridLines = new THREE.LineSegments(
       createLatLonGridGeometry(EARTH_RADIUS_THREE + 0.014),
       new THREE.LineBasicMaterial({
-        color: 0x1e3a5f,
+        color: 0x254b7a,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.6,
       }),
     );
     earthGroup.add(gridLines);

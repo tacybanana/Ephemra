@@ -1,36 +1,131 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ephemra
 
-## Getting Started
+**Browser-native LEO conjunction screening and autonomous Δv maneuver optimizer.**
+Built for STEM For Tomorrow — Space Engineering and Robotics.
 
-First, run the development server:
+Ephemra takes two-line element sets (TLEs), screens a 72-hour window for close approaches with SGP4, finds the time of closest approach (TCA), searches for the cheapest avoidance burn with an RK4 + J2 propagator, and re-checks every candidate burn against the rest of the catalog before recommending it. An optional AI advisor turns the verified numbers into a Mission Go/No-Go brief. It does not compute any of the physics.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+The app opens straight into Mission Control at `/`. No login, no landing page.
+
+## Architecture: deterministic astrodynamics vs AI advisor
+
+```
+TLE presets / pasted TLE / CelesTrak proxy
+        │
+        ▼
+┌──────────────── 100% deterministic TypeScript (src/lib/astro) ────────────────┐
+│ tleParser.ts          parse + checksum-validate TLEs, optional CDM structure  │
+│ sgp4Propagator.ts     SGP4 (satellite.js) → ECI state vector (km, km/s)       │
+│ conjunctionFinder.ts  72 h coarse scan @ 60 s, golden-section TCA to 0.05 s   │
+│ rk4J2Propagator.ts    RK4 integrator, μ + J2 zonal term, impulsive Δv         │
+│ maneuverOptimizer.ts  Δv grid + Tsiolkovsky fuel + Secondary Verifier         │
+│ orbitSampler.ts       orbit polylines for the 3D viewport                     │
+└───────────────────────────────────┬───────────────────────────────────────────┘
+                                    │ ConjunctionAnalysisReport (numbers only)
+                                    ▼
+┌──────────── AI Mission Go/No-Go Advisor (src/app/api/mission-brief) ──────────┐
+│ Input validated with Zod → Gemini → output validated with Zod                 │
+│ (MissionBriefOutput) and checked to cite the engine's miss distance and Δv.   │
+│ No GEMINI_API_KEY, schema failure, or network error → deterministic fallback  │
+│ brief built from the same verified telemetry.                                  │
+└───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Constants: μ = 398600.4418 km³/s², J2 = 1.08262668 × 10⁻³, R_E = 6378.137 km, g0 = 9.80665 m/s².
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Maneuver search.** Burns at 0.5, 1.0 and 1.5 orbits before TCA, in four directions (prograde, retrograde, radial-out, radial-in), sized 0.1 / 0.25 / 0.5 / 1.0 / 2.0 m/s. Each candidate is propagated through TCA with RK4 + J2. Fuel uses the Tsiolkovsky equation `m_prop = m_sat · (1 − exp(−Δv / (Isp · g0)))` with a default Isp of 220 s.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Secondary Verifier.** A candidate that clears the primary threat is propagated against every other object in the catalog. If it creates a new conjunction inside the screening threshold, it is marked `FAIL_SECONDARY_CONJUNCTION`. The recommendation is the lowest-Δv candidate that passes both checks. If none passes, the result is `NO_SAFE_MANEUVER`, not a guess.
 
-## Learn More
+**The LLM never computes orbits, TCA, or Δv.** It only reads the finished report. The CelesTrak route (`/api/celestrak`) is a thin proxy for public GP TLEs that returns a clean error when the upstream fails.
 
-To learn more about Next.js, take a look at the following resources:
+## Scientific honesty: TLE vs CDM
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Public TLEs carry **no covariance matrix**, and SGP4 position error for LEO objects is commonly kilometres and grows with TLE age. Without covariance, a flight-grade collision probability (Pc) cannot be computed honestly.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Ephemra therefore:
 
-## Deploy on Vercel
+- labels every TLE-based report `uncertaintyMode: 'tle_assumed_ellipsoid'`;
+- attaches a mandatory `uncertaintyCaveat` to the report and to the AI brief;
+- reports geometric screening (miss distance against a threshold), not Pc.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+A flight Go/No-Go needs a Conjunction Data Message (CDM) with per-object covariance from the owner/operator or a screening provider (for example CDMs distributed via Space-Track). Scenario 6 below exists to show this boundary.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+All preset TLEs are **synthetic and illustrative**, built for deterministic validation. They are not live catalog observations.
+
+## Verified benchmark (6 scenarios)
+
+Generated by `scripts/run-benchmark.mjs` from real engine runs and stored in `src/data/benchmarkData.ts` (measured 2026-12-13, single-threaded Node v22.20.0, Intel i7-13650HX, Windows). Every scenario: 72 h window, `tle_assumed_ellipsoid`, 0 LLM calls. Compute time varies by machine. Distances, Δv, fuel and candidate counts are deterministic.
+
+| # | Scenario | Objects | Threshold | Mass | Pre miss | Rel. vel. | Status | Recommended burn | Post miss | Fuel | Candidates / secondary-rejected | Compute |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Critical Conjunction | 1 | 5 km | 4 kg | 0.409 km | 12.01 km/s | CRITICAL → CLEARED | 0.5 m/s retrograde, 1.5 orbits before TCA | 8.003 km | 0.93 g | 12 / 0 | 122.6 ms |
+| 2 | Crowded LEO Shell (secondary conflict) | 4 | 5 km | 4 kg | 0.489 km | 11.21 km/s | CRITICAL → CLEARED | 0.5 m/s retrograde, 1.5 orbits | 8.173 km | 0.93 g | 19 / 7 | 504.8 ms |
+| 3 | Nominal Safe Pass (zero false positive) | 1 | 5 km | 4 kg | 16.797 km | 10.56 km/s | SAFE → NO_ACTION | none | 16.797 km | — | 0 / 0 | 23.4 ms |
+| 4 | High-Mass 150 kg Bus, 8 km screening | 1 | 8 km | 150 kg | 0.409 km | 12.01 km/s | CRITICAL → CLEARED | 0.5 m/s retrograde, 1.5 orbits | 8.003 km | 34.76 g | 12 / 0 | 62.8 ms |
+| 5 | Multi-Debris Shell, strict 6 km | 4 | 6 km | 24 kg | 0.489 km | 11.21 km/s | CRITICAL → CLEARED | 0.5 m/s retrograde, 1.5 orbits | 8.173 km | 5.56 g | 16 / 6 | 434.9 ms |
+| 6 | **Boundary case: TLE without covariance** | 3 | 10 km | 4 kg | 9.114 km | 9.23 km/s | WARNING → CLEARED | 0.25 m/s retrograde, 1.5 orbits | 13.953 km | 0.46 g | 14 / 2 | 323 ms |
+
+**Scenario 6, honest boundary.** The 9.1 km pass sits just inside a widened 10 km envelope. Given kilometre-level TLE error, the true miss could fall on either side of it. Ephemra flags it as WARNING and finds a cheap clearing burn, but states no Pc and recommends obtaining a CDM before committing propellant.
+
+In Scenario 2, 7 of 19 candidates were rejected by the Secondary Verifier: they cleared the primary threat but flew into another debris object. That is the failure mode a single-pair calculator misses.
+
+Every row can be opened from the **Benchmark & Validation** tab with **Load in Mission Control**.
+
+## Where Ephemra fits: CelesTrak SOCRATES and Orekit
+
+| | CelesTrak SOCRATES | Orekit | Ephemra |
+|---|---|---|---|
+| What it is | Published conjunction reports for the public catalog | Java flight-dynamics library | Browser workbench for one team's satellite |
+| Your own satellite / custom TLE | Catalog objects only | Yes, through code | Paste a TLE, results in under a second |
+| Avoidance maneuver | No | Building blocks; you write the optimizer | Built-in Δv search with fuel cost |
+| Secondary check of the new orbit | No | You write it | Built-in, against the full loaded catalog |
+| Setup | None (web reports) | JVM project, physics data, programming | Open the page |
+| Pc / covariance | Computes probabilities with stated assumptions | Full support given covariance | Not claimed from TLEs (see above) |
+
+SOCRATES tells you that a close approach exists. Orekit gives an expert everything needed to build a flight-dynamics pipeline. Ephemra sits between them for university CubeSat and small-sat teams: from "we have a close approach" to "this is the cheapest burn, what it costs in grams of propellant, and proof that it doesn't create a new conflict", in the browser, with no installation. It is a decision-support and teaching tool, not a replacement for operator-grade screening with CDMs.
+
+## Local development
+
+Requirements: Node.js 22.18+ (the verify and benchmark scripts import TypeScript directly via native type stripping).
+
+```bash
+npm install
+```
+
+Optional `.env.local` for the AI advisor. Without it, `/api/mission-brief` returns the deterministic fallback brief.
+
+```bash
+GEMINI_API_KEY=your-key        # server-side only, never exposed to the browser
+GEMINI_MODEL=gemini-2.5-flash  # optional, this is the default
+```
+
+Run and build:
+
+```bash
+npm run dev        # http://localhost:3000
+npm run build
+```
+
+Verification:
+
+```bash
+npx tsc --noEmit
+npm run lint
+npm run verify:stage1   # TLE parser + SGP4 propagator
+npm run verify:stage2   # conjunction finder on the 3 presets
+npm run verify:stage3   # RK4 J2 propagator + impulsive Δv
+npm run verify:stage4   # maneuver optimizer + Secondary Verifier
+npm run verify:stage5   # mission brief Zod contracts, fallback, CelesTrak proxy errors
+node --no-warnings scripts/run-benchmark.mjs   # regenerates src/data/benchmarkData.ts
+```
+
+## Keyboard shortcuts (Mission Control)
+
+| Key | Action |
+|---|---|
+| `Space` | Play / pause the time scrubber |
+| `T` | Jump to TCA |
+| `R` | Reset the 3D camera |
+
+Shortcuts are ignored while typing in an input field.

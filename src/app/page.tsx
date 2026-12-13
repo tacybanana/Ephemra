@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Cpu, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { ArchitectureView } from '@/components/architecture/ArchitectureView';
+import { BenchmarkView } from '@/components/benchmark/BenchmarkView';
 import { TopNav, type WorkspaceTab } from '@/components/layout/TopNav';
 import { CatalogInputPanel } from '@/components/mission/CatalogInputPanel';
 import { ManeuverPanel } from '@/components/mission/ManeuverPanel';
@@ -194,6 +196,29 @@ export default function MissionControlPage() {
     [executeAnalysis, screeningThresholdKm, satelliteMassKg],
   );
 
+  const handleLoadBenchmarkScenario = useCallback(
+    (scenario: PresetScenario) => {
+      setLoadError(null);
+      setIsLoading(false);
+      setScreeningThresholdKm(scenario.screeningThresholdKm);
+      setSatelliteMassKg(scenario.defaultSatelliteMassKg);
+      executeAnalysis(
+        {
+          id: scenario.id,
+          primary: scenario.primarySatellite,
+          catalog: scenario.catalog,
+          windowStartIso: scenario.windowStartIso,
+          windowHours: scenario.windowHours,
+          uncertaintyMode: scenario.uncertaintyMode,
+        },
+        scenario.screeningThresholdKm,
+        scenario.defaultSatelliteMassKg,
+      );
+      setActiveTab('mission');
+    },
+    [executeAnalysis],
+  );
+
   const handleJumpToTca = useCallback(() => {
     setIsPlaying(false);
     setOffsetSeconds(0);
@@ -315,50 +340,17 @@ export default function MissionControlPage() {
       )}
 
       {activeTab === 'benchmark' && (
-        <main className="flex-1 min-h-0 overflow-y-auto p-6 flex items-center justify-center">
-          <div className="ephemra-panel rounded max-w-lg w-full p-5 flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F1F5F9]">
-              <BarChart3 className="w-4 h-4 text-[#38BDF8]" aria-hidden="true" />
-              <span>Benchmark &amp; Validation</span>
-            </div>
-            <p className="text-xs text-[#CBD5E1] leading-relaxed">
-              Six-scenario deterministic astrodynamics benchmark table (SGP4 latency, golden-section
-              TCA accuracy, RK4 J2 delta-V optimization, and TLE covariance limits) mounts here.
-            </p>
-            <div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('mission')}
-                className="px-3 py-1.5 rounded bg-[#131C2E] hover:bg-[#1E293B] border border-[#334155] text-xs font-medium text-[#38BDF8] transition-colors cursor-pointer"
-              >
-                Return to Mission Control
-              </button>
-            </div>
-          </div>
+        <main className="flex-1 min-h-0">
+          <BenchmarkView
+            onLoadScenario={handleLoadBenchmarkScenario}
+            activeScenarioId={scenarioInput?.id}
+          />
         </main>
       )}
 
       {activeTab === 'architecture' && (
-        <main className="flex-1 min-h-0 overflow-y-auto p-6 flex items-center justify-center">
-          <div className="ephemra-panel rounded max-w-lg w-full p-5 flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F1F5F9]">
-              <Cpu className="w-4 h-4 text-[#38BDF8]" aria-hidden="true" />
-              <span>Architecture</span>
-            </div>
-            <p className="text-xs text-[#CBD5E1] leading-relaxed">
-              Deterministic SGP4 / RK4 J2 astrodynamics pipeline separation, Tsiolkovsky propellant
-              equations, and TLE vs CDM uncertainty documentation mount here.
-            </p>
-            <div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('mission')}
-                className="px-3 py-1.5 rounded bg-[#131C2E] hover:bg-[#1E293B] border border-[#334155] text-xs font-medium text-[#38BDF8] transition-colors cursor-pointer"
-              >
-                Return to Mission Control
-              </button>
-            </div>
-          </div>
+        <main className="flex-1 min-h-0">
+          <ArchitectureView />
         </main>
       )}
     </div>

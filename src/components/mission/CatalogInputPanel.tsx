@@ -62,7 +62,9 @@ interface CatalogInputPanelProps {
   primaryName: string;
 }
 
-function formatTleObjects(objects: TleObject[]): string {
+type TleObjectSnippet = Pick<TleObject, 'name' | 'line1' | 'line2' | 'noradId'>;
+
+function formatTleObjects(objects: TleObjectSnippet[]): string {
   return objects.map((o) => `${o.name}\n${o.line1}\n${o.line2}`).join('\n');
 }
 
@@ -92,24 +94,38 @@ export function CatalogInputPanel({
       const response = await fetch('/api/celestrak?group=active&limit=6');
       if (!response.ok) {
         let detail = `HTTP ${response.status}`;
+        let hint = 'Paste TLEs manually below.';
         try {
-          const errJson = (await response.json()) as { error?: string };
+          const errJson = (await response.json()) as {
+            ok?: boolean;
+            error?: string;
+            fallbackHint?: string;
+          };
           if (errJson.error) detail = errJson.error;
+          if (errJson.fallbackHint) hint = errJson.fallbackHint;
         } catch {
           // Ignore non-JSON error body
         }
-        throw new Error(`CelesTrak fetch failed (${detail}). Paste TLEs manually below.`);
+        throw new Error(`CelesTrak fetch failed (${detail}). ${hint}`);
       }
 
       const contentType = response.headers.get('content-type') ?? '';
       let rawBlock = '';
       if (contentType.includes('application/json')) {
         const data = (await response.json()) as {
+          ok?: boolean;
+          error?: string;
+          fallbackHint?: string;
           tleText?: string;
           raw?: string;
-          objects?: TleObject[];
-          catalog?: TleObject[];
+          objects?: TleObjectSnippet[];
+          catalog?: TleObjectSnippet[];
         };
+        if (data.ok === false) {
+          throw new Error(
+            `CelesTrak fetch failed (${data.error ?? 'unknown error'}). ${data.fallbackHint ?? 'Paste TLEs manually below.'}`,
+          );
+        }
         if (typeof data.tleText === 'string') {
           rawBlock = data.tleText;
         } else if (typeof data.raw === 'string') {
